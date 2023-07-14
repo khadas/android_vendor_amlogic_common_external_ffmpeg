@@ -2155,9 +2155,8 @@ int ff_parse_mpeg2_descriptor(AVFormatContext *fc, AVStream *st, int stream_type
                       av_dict_set(&st->metadata, "magazine-num", p_decoded->p_pages[i].i_teletext_page_number, 0);*/
 #else
                     extradata += 2;
-#endif
-
                     *pp += 2;
+#endif
                 }
 
                 language[i * 4 - 1] = 0;
