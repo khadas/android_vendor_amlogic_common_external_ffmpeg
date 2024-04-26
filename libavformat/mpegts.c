@@ -195,6 +195,7 @@ struct MpegTSContext {
     uint8_t* ca_descriptor_list;    //Multiple ca descriptors pointer
     uint32_t ca_descriptor_size;
     uint32_t ca_descriptor_capacity;
+    int unsupport_ca;
 #endif
 };
 
@@ -228,6 +229,8 @@ static const AVOption options[] = {
      0, 0, AV_OPT_FLAG_EXPORT},
     {"ca_descriptor_list", "ca_descriptor list pointer", offsetof(MpegTSContext, ca_descriptor_list), AV_OPT_TYPE_BINARY, 0, 0, AV_OPT_FLAG_EXPORT},
     {"ca_descriptor_size", "ca_descriptor byte size", offsetof(MpegTSContext, ca_descriptor_size), AV_OPT_TYPE_INT,  {.i64 = 0}, 0, 0xffff, AV_OPT_FLAG_EXPORT},
+    {"unsupport_ca", "ca_descriptor unsupport_ca", offsetof(MpegTSContext, unsupport_ca), AV_OPT_TYPE_BOOL,
+     {.i64 = 0}, 0, 1, 0 },
 #endif
     { NULL },
 };
@@ -3478,6 +3481,11 @@ static int handle_packets(MpegTSContext *ts, int64_t nb_packets)
             break;
         ret = handle_packet(ts, data, avio_tell(s->pb));
         finished_reading_packet(s, ts->raw_packet_size);
+#ifdef AMFFMPEG
+        if (ts->unsupport_ca && s->duration == INT64_MIN && ts->private_data == NULL && ts->ca_descriptor_size != 0) {
+            break;
+        }
+#endif
         if (ret != 0)
             break;
     }
