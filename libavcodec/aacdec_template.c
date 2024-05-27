@@ -3306,6 +3306,7 @@ static int aac_decode_frame_int(AVCodecContext *avctx, void *data,
     int is_dmono, sce_count = 0;
     int payload_alignment;
     uint8_t che_presence[4][MAX_ELEM_ID] = {{0}};
+    int downsampled = 0;
 
     ac->frame = data;
 
@@ -3477,12 +3478,26 @@ static int aac_decode_frame_int(AVCodecContext *avctx, void *data,
     }
 
     multiplier = (ac->oc[1].m4ac.sbr == 1) ? ac->oc[1].m4ac.ext_sample_rate > ac->oc[1].m4ac.sample_rate : 0;
-    samples <<= multiplier;
+
+    if (ac->oc[1].m4ac.sbr == 1
+        && multiplier == 1
+        && ac->oc[1].m4ac.ext_sample_rate > 0
+        && ac->oc[1].m4ac.ext_sample_rate < (2 * ac->oc[1].m4ac.sample_rate)) {
+            downsampled = 1;
+    }
+
+    if (downsampled == 0) {
+        samples <<= multiplier;
+    }
 
     spectral_to_sample(ac, samples);
 
     if (ac->oc[1].status && audio_found) {
-        avctx->sample_rate = ac->oc[1].m4ac.sample_rate << multiplier;
+        if (downsampled == 0) {
+            avctx->sample_rate = ac->oc[1].m4ac.sample_rate << multiplier;
+        } else {
+            avctx->sample_rate = ac->oc[1].m4ac.sample_rate;
+        }
         avctx->frame_size = samples;
         ac->oc[1].status = OC_LOCKED;
     }
