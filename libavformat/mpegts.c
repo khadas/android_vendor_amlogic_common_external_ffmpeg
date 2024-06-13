@@ -120,6 +120,9 @@ struct Program {
     unsigned int pids[MAX_PIDS_PER_PROGRAM];
     unsigned int nb_streams;
     struct Stream streams[MAX_STREAMS_PER_PROGRAM];
+#ifdef AMFFMPEG
+    int unsupport_ca;
+#endif
 
     /** have we found pmt for this program */
     int pmt_found;
@@ -2785,6 +2788,12 @@ static void pmt_cb(MpegTSFilter *filter, const uint8_t *section, int section_len
                 ts->private_data = av_malloc(len);
                 memcpy(ts->private_data, p, len);
             }
+
+            for (int i=0;i<ts->nb_prg;i++) {
+                if (h->id == ts->prg[i].id)
+                    ts->prg[i].unsupport_ca = 1;
+           }
+
             update_ca_descriptor(ts, ts->ca_system_id, ecm_pid, len, p);
 #else
             if (av_opt_set_int(ts, "ca_system_id", ts->ca_system_id, 0) != 0)
@@ -3435,6 +3444,18 @@ static void finished_reading_packet(AVFormatContext *s, int raw_packet_size)
         avio_skip(pb, skip);
 }
 
+#ifdef AMFFMPEG
+static int is_all_encryption(MpegTSContext *ts)
+{
+    for (int i=0;i<ts->nb_prg;i++) {
+          if (!ts->prg[i].unsupport_ca)
+              return 0;
+
+    }
+    return 1;
+}
+#endif
+
 static int handle_packets(MpegTSContext *ts, int64_t nb_packets)
 {
     AVFormatContext *s = ts->stream;
@@ -3482,7 +3503,7 @@ static int handle_packets(MpegTSContext *ts, int64_t nb_packets)
         ret = handle_packet(ts, data, avio_tell(s->pb));
         finished_reading_packet(s, ts->raw_packet_size);
 #ifdef AMFFMPEG
-        if (ts->unsupport_ca && s->duration == INT64_MIN && ts->private_data == NULL && ts->ca_descriptor_size != 0) {
+        if (ts->unsupport_ca && s->duration == INT64_MIN && ts->private_data == NULL && ts->ca_descriptor_size != 0 && is_all_encryption(ts)) {
             break;
         }
 #endif
