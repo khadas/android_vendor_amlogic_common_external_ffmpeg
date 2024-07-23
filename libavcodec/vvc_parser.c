@@ -174,6 +174,10 @@ static void set_parser_ctx(AVCodecParserContext *s, AVCodecContext *avctx,
     s->height = pps->pps_pic_height_in_luma_samples -
         (pps->pps_conf_win_top_offset + pps->pps_conf_win_bottom_offset) *
         h266_sub_height_c[sps->sps_chroma_format_idc];;
+#ifdef AMFFMPEG
+    avctx->width    = s->width;
+    avctx->height   = s->height;
+#endif
 
     avctx->profile = sps->profile_tier_level.general_profile_idc;
     avctx->level = sps->profile_tier_level.general_level_idc;
