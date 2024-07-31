@@ -244,6 +244,8 @@ static int decode_registered_user_data(H264SEIContext *h, GetBitContext *gb,
 static int decode_unregistered_user_data(H264SEIUnregistered *h, GetBitContext *gb,
                                          void *logctx, int size)
 {
+    const uint8_t divx_uuid[16] = {0xfa, 0x5e, 0xfe, 0x40, 0xa6, 0xaf, 0x11, 0xdd,
+                                   0xa6, 0x59, 0x00, 0x02, 0xa5, 0xd5, 0xc5, 0x1b};
     uint8_t *user_data;
     int e, build, i;
     AVBufferRef *buf_ref, **tmp;
@@ -267,6 +269,12 @@ static int decode_unregistered_user_data(H264SEIUnregistered *h, GetBitContext *
     user_data[i] = 0;
     buf_ref->size = size;
     h->buf_ref[h->nb_buf_ref++] = buf_ref;
+
+    if (!strncmp(user_data , divx_uuid , 16) && logctx) {
+        AVCodecContext * avctx = (AVCodecContext *)logctx;
+        avctx->codec_tag =  MKTAG('D', 'I', 'V', 'X');
+        av_log(logctx, AV_LOG_DEBUG,"user data: %s \n", user_data + 16);
+    }
 
     e = sscanf(user_data + 16, "x264 - core %d", &build);
     if (e == 1 && build > 0)

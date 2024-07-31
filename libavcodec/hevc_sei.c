@@ -182,8 +182,10 @@ static int decode_registered_user_data_closed_caption(HEVCSEIA53Caption *s, GetB
 }
 
 static int decode_nal_sei_user_data_unregistered(HEVCSEIUnregistered *s, GetBitContext *gb,
-                                                      int size)
+                                                      void *logctx, int size)
 {
+    const uint8_t divx_uuid[16] = {0x68, 0x55, 0x98, 0x4e, 0x49, 0x9c, 0x45, 0xc5,
+                                   0x8e, 0x5b, 0xf2, 0x7b, 0xd1, 0xd4, 0xac, 0xe6};
     AVBufferRef *buf_ref, **tmp;
 
     if (size < 16 || size >= INT_MAX - 1)
@@ -203,6 +205,12 @@ static int decode_nal_sei_user_data_unregistered(HEVCSEIUnregistered *s, GetBitC
     buf_ref->data[size] = 0;
     buf_ref->size = size;
     s->buf_ref[s->nb_buf_ref++] = buf_ref;
+
+    if (!strncmp(buf_ref->data, divx_uuid, 16) && logctx) {
+        AVCodecContext * avctx = (AVCodecContext *)logctx;
+        avctx->codec_tag =  MKTAG('D', 'I', 'V', 'X');
+        av_log(logctx, AV_LOG_DEBUG,"user data: %s \n", buf_ref->data + 16);
+    }
 
     return 0;
 }
@@ -424,7 +432,7 @@ static int decode_nal_sei_prefix(GetBitContext *gb, void *logctx, HEVCSEI *s,
     case SEI_TYPE_USER_DATA_REGISTERED_ITU_T_T35:
         return decode_nal_sei_user_data_registered_itu_t_t35(s, gb, logctx, size);
     case SEI_TYPE_USER_DATA_UNREGISTERED:
-        return decode_nal_sei_user_data_unregistered(&s->unregistered, gb, size);
+        return decode_nal_sei_user_data_unregistered(&s->unregistered, gb, logctx, size);
     case SEI_TYPE_ALTERNATIVE_TRANSFER_CHARACTERISTICS:
         return decode_nal_sei_alternative_transfer(&s->alternative_transfer, gb);
     case SEI_TYPE_TIME_CODE:
