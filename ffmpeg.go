@@ -3,8 +3,8 @@ package ffmpeg
 import (
     "android/soong/android"
     "android/soong/cc"
-    "os/exec"
-    "fmt"
+    //"os/exec"
+    //"fmt"
 )
 
 func init() {
@@ -42,22 +42,22 @@ func getCflags(ctx android.BaseContext) ([]string) {
                         "-D_POSIX_C_SOURCE=200112")
     }
 
-    var dir = string(ctx.Config().Getenv("PWD"))
-    gcmd := "cd " + dir + "/" + ctx.ModuleDir() + "&& git log | grep commit -m 1 | cut -d' ' -f 2"
-    gitout, giterr := exec.Command("/bin/bash", "-c", gcmd).CombinedOutput()
-    if giterr != nil {
-        fmt.Printf("get git err, gitout %s\n", gitout)
-    } else {
-        gitversion := "" + string(gitout)
-        buildname := " (" + string(ctx.Config().Getenv("LOGNAME")) + " "
-        timecmd, timeerr := exec.Command("/bin/bash", "-c", "date").CombinedOutput()
-        buildtime := " " + string(timecmd) + ")"
-        if timeerr != nil {
-            fmt.Println("get time error")
-        }
-        ver := "-DGIT_INFO=" + "\"" + gitversion + buildname + buildtime + "\""
-        cflags = append(cflags, ver)
-    }
+    //var dir = string(ctx.Config().Getenv("PWD"))
+    //gcmd := "cd " + dir + "/" + ctx.ModuleDir() + "&& git log | grep commit -m 1 | cut -d' ' -f 2"
+    //gitout, giterr := exec.Command("/bin/bash", "-c", gcmd).CombinedOutput()
+    //if giterr != nil {
+    //    fmt.Printf("get git err, gitout %s\n", gitout)
+    //} else {
+    //    gitversion := "" + string(gitout)
+    //    buildname := " (" + string(ctx.Config().Getenv("LOGNAME")) + " "
+    //    timecmd, timeerr := exec.Command("/bin/bash", "-c", "date").CombinedOutput()
+    //    buildtime := " " + string(timecmd) + ")"
+    //    if timeerr != nil {
+    //        fmt.Println("get time error")
+    //    }
+    //    ver := "-DGIT_INFO=" + "\"" + gitversion + buildname + buildtime + "\""
+    //    cflags = append(cflags, ver)
+    //}
 
     return cflags
 }
