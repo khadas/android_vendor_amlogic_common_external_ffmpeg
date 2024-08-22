@@ -2795,8 +2795,9 @@ static void pmt_cb(MpegTSFilter *filter, const uint8_t *section, int section_len
             }
 
             for (int i=0;i<ts->nb_prg;i++) {
-                if (h->id == ts->prg[i].id)
+                if (h->id == ts->prg[i].id && ts->ca_system_id == 0x4749) {
                     ts->prg[i].unsupport_ca = 1;
+                }
            }
 
             update_ca_descriptor(ts, ts->ca_system_id, ecm_pid, len, p);
