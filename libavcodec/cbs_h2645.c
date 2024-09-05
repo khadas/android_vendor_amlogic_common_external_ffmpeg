@@ -1869,7 +1869,11 @@ static const CodedBitstreamUnitTypeDescriptor cbs_h265_unit_types[] = {
     CBS_UNIT_TYPE_END_OF_LIST
 };
 
+#ifdef AMFFMPEG
+static void cbs_h266_free_sei(void *unused, uint8_t *content)
+#else
 static void cbs_h266_free_sei(FFRefStructOpaque unused, void *content)
+#endif
 {
     H266RawSEI *sei = content;
     ff_cbs_sei_free_message_list(&sei->message_list);

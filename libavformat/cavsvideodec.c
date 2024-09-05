@@ -69,7 +69,7 @@ static int cavsvideo_probe(const AVProbeData *p)
 }
 
 #ifdef AMFFMPEG
-static int cavs2video_probe(AVProbeData *p)
+static int cavs2video_probe(const AVProbeData *p)
 {
     uint32_t code= -1;
     int pic=0, seq=0, slice_pos = 0;
