@@ -357,7 +357,10 @@ struct AACContext {
     int force_dmono_mode;///< 0->not dmono, 1->use first channel, 2->use second channel
     int dmono_mode;      ///< 0->not dmono, 1->use first channel, 2->use second channel
     /** @} */
-
+#ifdef AMFFMPEG
+    int sce_count;
+    int cpe_count;
+#endif
     DECLARE_ALIGNED(32, INTFLOAT, temp)[128];
 
     OutputConfiguration oc[2];

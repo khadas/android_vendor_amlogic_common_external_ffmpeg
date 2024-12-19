@@ -686,6 +686,25 @@ static ChannelElement *get_che(AACContext *ac, int type, int elem_id)
         ac->oc[1].m4ac.chan_config = 2;
         ac->oc[1].m4ac.ps = 0;
     }
+#ifdef AMFFMPEG
+    if (ac->sce_count == 1 && type == TYPE_SCE && ac->cpe_count == 0 &&
+        ac->oc[1].m4ac.chan_config == 6) {
+        uint8_t layout_map[MAX_ELEM_ID * 4][3];
+        int layout_map_tags;
+        push_output_configuration(ac);
+
+        layout_map_tags = 2;
+        layout_map[0][0] = layout_map[1][0] = TYPE_SCE;
+        layout_map[0][2] = layout_map[1][2] = AAC_CHANNEL_FRONT;
+        layout_map[0][1] = 0;
+        layout_map[1][1] = 1;
+        if (output_configure(ac, layout_map, layout_map_tags,
+                            OC_TRIAL_FRAME, 1) < 0)
+            return NULL;
+
+        return ac->tag_che_map[TYPE_SCE][elem_id];
+    }
+#endif
     // And vice-versa
     if (!ac->tags_mapped && type == TYPE_SCE &&
         ac->oc[1].m4ac.chan_config == 2) {
@@ -3310,6 +3329,12 @@ static int aac_decode_frame_int(AVCodecContext *avctx, void *data,
 
     payload_alignment = get_bits_count(gb);
     ac->tags_mapped = 0;
+
+#ifdef AMFFMPEG
+    int cpe_count = 0;
+    ac->sce_count = 0;
+    ac->cpe_count = 0;
+#endif
     // parse
     while ((elem_type = get_bits(gb, 3)) != TYPE_END) {
         elem_id = get_bits(gb, 4);
@@ -3350,11 +3375,18 @@ static int aac_decode_frame_int(AVCodecContext *avctx, void *data,
             err = decode_ics(ac, &che->ch[0], gb, 0, 0);
             audio_found = 1;
             sce_count++;
+#ifdef AMFFMPEG
+            ac->sce_count = sce_count;
+#endif
             break;
 
         case TYPE_CPE:
             err = decode_cpe(ac, gb, che);
             audio_found = 1;
+#ifdef AMFFMPEG
+            cpe_count++;
+            ac->cpe_count = cpe_count;
+#endif
             break;
 
         case TYPE_CCE:
