@@ -3549,6 +3549,9 @@ static int mov_read_ctts(MOVContext *c, AVIOContext *pb, MOVAtom atom)
             av_log(c->fc, AV_LOG_WARNING, "CTTS invalid\n");
             av_freep(&sc->ctts_data);
             sc->ctts_count = 0;
+#ifdef AMFFMPEG
+            c->have_ctts = 0;
+#endif
             return 0;
         }
 
