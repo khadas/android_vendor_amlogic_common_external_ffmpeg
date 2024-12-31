@@ -683,6 +683,8 @@ static void apply_ir_filter(float *out, const AMRFixed *in,
 {
     float filter1[AMR_SUBFRAME_SIZE],     ///< filters at pitch lag*1 and *2
           filter2[AMR_SUBFRAME_SIZE];
+    memset(filter1, 0, sizeof(float) * AMR_SUBFRAME_SIZE);
+    memset(filter2, 0, sizeof(float) * AMR_SUBFRAME_SIZE);
     int   lag = in->pitch_lag;
     float fac = in->pitch_fac;
     int i;
@@ -990,6 +992,10 @@ static int amrnb_decode_frame(AVCodecContext *avctx, void *data,
             av_log(avctx, AV_LOG_INFO, "Note: libopencore_amrnb supports dtx\n");
             return AVERROR_PATCHWELCOME;
         }
+        /*
+         * The array has no overflow risk and does not require modification
+         */
+        /* coverity[Out-of-bounds read] */
 
         channel_size = frame_sizes_nb[p->cur_frame_mode] + 1; // +7 for rounding and +8 for TOC
         if (p->cur_frame_mode == MODE_12k2) {
