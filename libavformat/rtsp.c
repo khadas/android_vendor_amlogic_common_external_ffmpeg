@@ -1720,6 +1720,9 @@ int ff_rtsp_connect(AVFormatContext *s)
     char real_challenge[64] = "";
     struct sockaddr_storage peer;
     socklen_t peer_len = sizeof(peer);
+#ifdef AMFFMPEG
+    int retryCnt = 0;
+#endif
 
     if (rt->rtp_port_max < rt->rtp_port_min) {
         av_log(s, AV_LOG_ERROR, "Invalid UDP port range, max port %d less "
@@ -1995,7 +1998,14 @@ redirect:
         av_log(s, AV_LOG_INFO, "Status %d: Redirecting to %s\n",
                reply->status_code,
                s->url);
+#ifdef AMFFMPEG
+        if (retryCnt < 10) {
+            retryCnt ++;
+            goto redirect;
+        }
+#else
         goto redirect;
+#endif
     }
  fail2:
     ff_network_close();
