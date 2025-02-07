@@ -4222,6 +4222,9 @@ FF_ENABLE_DEPRECATION_WARNINGS
                        st->internal->info->duration_count;
             if (!(st->r_frame_rate.num && st->avg_frame_rate.num) &&
                 st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+#ifdef AMFFMPEG
+                av_dict_set(&st->metadata, "VARIABLE_FPS", "variable_fps", 0);
+#endif
                 if (count < fps_analyze_framecount)
                     break;
             }
