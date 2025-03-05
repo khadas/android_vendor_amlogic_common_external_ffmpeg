@@ -720,8 +720,8 @@ static void h264_close(AVCodecParserContext *s)
 {
     H264ParseContext *p = s->priv_data;
     ParseContext *pc = &p->pc;
-
-    av_freep(&pc->buffer);
+    if (pc != NULL && pc->buffer != NULL)
+        av_freep(&pc->buffer);
 
     ff_h264_sei_uninit(&p->sei);
     ff_h264_ps_uninit(&p->ps);
