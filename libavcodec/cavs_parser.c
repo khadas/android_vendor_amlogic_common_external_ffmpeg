@@ -259,6 +259,14 @@ static int cavs2video_parse(AVCodecParserContext *s,
             s->key_frame = 1;
         }else if (buf[3] == (PIC_PB_START_CODE & 0xff)) {
             s->key_frame = 0;
+            if (buf_size > 9) {
+                int pic_code_type = buf[8] & 0x3;
+                if (pic_code_type == 1 || pic_code_type == 3) {
+                    s->pict_type = AV_PICTURE_TYPE_P;
+                } else {
+                    s->pict_type = AV_PICTURE_TYPE_B;
+                }
+            }
         }
     }
 
