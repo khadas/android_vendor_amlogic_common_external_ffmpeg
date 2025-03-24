@@ -7,8 +7,8 @@ bootstrap_go_package {
         "soong-android",
         "soong-cc",
         "soong-genrule",
-        "blueprint-bootstrap",
-        "soong-cc-config"
+ //       "blueprint-bootstrap",
+ //       "soong-cc-config"
     ],
     srcs: [
         "ffmpeg.go",
