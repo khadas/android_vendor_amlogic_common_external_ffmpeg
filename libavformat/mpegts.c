@@ -3357,7 +3357,9 @@ static int handle_packet(MpegTSContext *ts, const uint8_t *packet, int64_t pos)
                     if (st->codecpar->codec_type >= 0)
                         types |= 1<<st->codecpar->codec_type;
                 }
-                if ((types & (1<<AVMEDIA_TYPE_AUDIO) && types & (1<<AVMEDIA_TYPE_VIDEO)) || pos > 100000) {
+                if (((types & (1<<AVMEDIA_TYPE_AUDIO) && types & (1<<AVMEDIA_TYPE_VIDEO)) && ts->stream->nb_streams > 1) ||
+                    ((types & (1<<AVMEDIA_TYPE_AUDIO) || types & (1<<AVMEDIA_TYPE_VIDEO)) && ts->stream->nb_streams == 1) ||
+                    pos > 100000) {
                     av_log(ts->stream, AV_LOG_DEBUG, "All programs have pmt, headers found\n");
                     ts->stream->ctx_flags &= ~AVFMTCTX_NOHEADER;
                 }
