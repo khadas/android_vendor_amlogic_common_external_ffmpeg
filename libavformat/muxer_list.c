@@ -25,7 +25,9 @@ static const AVOutputFormat * const muxer_list[] = {
     &ff_codec2_muxer,
     &ff_codec2raw_muxer,
     &ff_crc_muxer,
+#ifndef RECOVERY_MODE
     &ff_dash_muxer,
+#endif
     &ff_data_muxer,
     &ff_daud_muxer,
     &ff_dirac_muxer,
@@ -155,7 +157,9 @@ static const AVOutputFormat * const muxer_list[] = {
     &ff_w64_muxer,
     &ff_wav_muxer,
     &ff_webm_muxer,
+#ifndef RECOVERY_MODE
     &ff_webm_dash_manifest_muxer,
+#endif
     &ff_webm_chunk_muxer,
     &ff_webp_muxer,
     &ff_webvtt_muxer,

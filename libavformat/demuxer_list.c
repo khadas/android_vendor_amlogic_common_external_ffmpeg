@@ -72,8 +72,10 @@ static const AVInputFormat * const demuxer_list[] = {
     &ff_dts_demuxer,
     &ff_dtshd_demuxer,
     &ff_cavs2video_demuxer,
+#ifndef RECOVERY_MODE
 #ifndef __ANDROID__
     &ff_dash_demuxer,
+#endif
 #endif
 #endif
     &ff_dsf_demuxer,
@@ -286,7 +288,9 @@ static const AVInputFormat * const demuxer_list[] = {
     &ff_w64_demuxer,
     &ff_wav_demuxer,
     &ff_wc3_demuxer,
+#ifndef RECOVERY_MODE
     &ff_webm_dash_manifest_demuxer,
+#endif
     &ff_webvtt_demuxer,
     &ff_wsaud_demuxer,
     &ff_wsd_demuxer,

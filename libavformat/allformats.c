@@ -120,8 +120,10 @@ extern AVInputFormat  ff_codec2raw_demuxer;
 extern AVOutputFormat ff_codec2raw_muxer;
 extern AVInputFormat  ff_concat_demuxer;
 extern AVOutputFormat ff_crc_muxer;
+#ifndef RECOVERY_MODE
 extern AVInputFormat  ff_dash_demuxer;
 extern AVOutputFormat ff_dash_muxer;
+#endif
 extern AVInputFormat  ff_data_demuxer;
 extern AVOutputFormat ff_data_muxer;
 extern AVInputFormat  ff_daud_demuxer;
@@ -474,8 +476,10 @@ extern AVInputFormat  ff_wav_demuxer;
 extern AVOutputFormat ff_wav_muxer;
 extern AVInputFormat  ff_wc3_demuxer;
 extern AVOutputFormat ff_webm_muxer;
+#ifndef RECOVERY_MODE
 extern AVInputFormat  ff_webm_dash_manifest_demuxer;
 extern AVOutputFormat ff_webm_dash_manifest_muxer;
+#endif
 extern AVOutputFormat ff_webm_chunk_muxer;
 extern AVOutputFormat ff_webp_muxer;
 extern AVInputFormat  ff_webvtt_demuxer;
