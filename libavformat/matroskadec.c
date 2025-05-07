@@ -44,7 +44,9 @@
 #include "libavutil/opt.h"
 #include "libavutil/time_internal.h"
 #include "libavutil/spherical.h"
-
+#ifdef AMFFMPEG
+#include "libavutil/dovi_meta.h"
+#endif
 #include "libavcodec/bytestream.h"
 #include "libavcodec/flac.h"
 #include "libavcodec/mpeg4audio.h"
@@ -229,13 +231,6 @@ typedef struct MatroskaTrackAudio {
     uint8_t *buf;
 } MatroskaTrackAudio;
 
-#ifdef AMFFMPEG
-typedef struct BlockAdditionMapping {
-    uint64_t block_add_id_value;
-    EbmlBin  block_add_id_extradata;
-} BlockAdditionMapping;
-#endif
-
 typedef struct MatroskaTrackPlane {
     uint64_t uid;
     uint64_t type;
@@ -244,6 +239,15 @@ typedef struct MatroskaTrackPlane {
 typedef struct MatroskaTrackOperation {
     EbmlList combine_planes;
 } MatroskaTrackOperation;
+
+#ifdef AMFFMPEG
+typedef struct MatroskaBlockAdditionMapping {
+    uint64_t value;
+    char *name;
+    uint64_t type;
+    EbmlBin extradata;
+} MatroskaBlockAdditionMapping;
+#endif
 
 typedef struct MatroskaTrack {
     uint64_t num;
@@ -266,9 +270,6 @@ typedef struct MatroskaTrack {
     MatroskaTrackVideo video;
     MatroskaTrackAudio audio;
     MatroskaTrackOperation operation;
-#ifdef AMFFMPEG
-    BlockAdditionMapping block_addition_mapping;
-#endif
     EbmlList encodings;
     uint64_t codec_delay;
     uint64_t codec_delay_in_track_tb;
@@ -278,7 +279,9 @@ typedef struct MatroskaTrack {
     int ms_compat;
     int needs_decoding;
     uint64_t max_block_additional_id;
-
+#ifdef AMFFMPEG
+    EbmlList block_addition_mappings;
+#endif
     uint32_t palette[AVPALETTE_COUNT];
     int has_palette;
 } MatroskaTrack;
@@ -438,7 +441,7 @@ static EbmlSyntax ebml_syntax[3], matroska_segment[9], matroska_track_video_colo
                   matroska_index_entry[3], matroska_index[2], matroska_tag[3], matroska_tags[2], matroska_seekhead[2],
                   matroska_blockadditions[2], matroska_blockgroup[8], matroska_cluster_parsing[8];
 #ifdef AMFFMPEG
-static EbmlSyntax matroska_track[33];
+static EbmlSyntax matroska_track[33], matroska_block_addition_mapping[5];
 #else
 static EbmlSyntax matroska_track[32];
 #endif
@@ -572,14 +575,6 @@ static EbmlSyntax matroska_track_encodings[] = {
     CHILD_OF(matroska_track)
 };
 
-#ifdef AMFFMPEG
-static EbmlSyntax matroska_block_addition_mapping[] = {
-    { MATROSKA_ID_BLOCK_ADD_ID_TYPE, EBML_UINT, 0, 0, offsetof(BlockAdditionMapping,block_add_id_value)  },
-    { MATROSKA_ID_BLOCK_ADD_ID_EXTRADATA, EBML_BIN, 0, 0, offsetof(BlockAdditionMapping,block_add_id_extradata) },
-    { 0 }
-};
-#endif
-
 static EbmlSyntax matroska_track_plane[] = {
     { MATROSKA_ID_TRACKPLANEUID,  EBML_UINT, 0, 0, offsetof(MatroskaTrackPlane,uid) },
     { MATROSKA_ID_TRACKPLANETYPE, EBML_UINT, 0, 0, offsetof(MatroskaTrackPlane,type) },
@@ -595,6 +590,16 @@ static EbmlSyntax matroska_track_operation[] = {
     { MATROSKA_ID_TRACKCOMBINEPLANES, EBML_NEST, 0, 0, 0, {.n = matroska_track_combine_planes} },
     CHILD_OF(matroska_track)
 };
+
+#ifdef AMFFMPEG
+static EbmlSyntax matroska_block_addition_mapping[] = {
+    { MATROSKA_ID_BLKADDIDVALUE,      EBML_UINT, 0, 0, offsetof(MatroskaBlockAdditionMapping, value) },
+    { MATROSKA_ID_BLKADDIDNAME,       EBML_STR,  0, 0, offsetof(MatroskaBlockAdditionMapping, name) },
+    { MATROSKA_ID_BLKADDIDTYPE,       EBML_UINT, 0, 0, offsetof(MatroskaBlockAdditionMapping, type) },
+    { MATROSKA_ID_BLKADDIDEXTRADATA,  EBML_BIN,  0, 0, offsetof(MatroskaBlockAdditionMapping, extradata) },
+    CHILD_OF(matroska_track)
+};
+#endif
 
 static EbmlSyntax matroska_track[] = {
     { MATROSKA_ID_TRACKNUMBER,           EBML_UINT,  0, 0, offsetof(MatroskaTrack, num) },
@@ -619,6 +624,9 @@ static EbmlSyntax matroska_track[] = {
     { MATROSKA_ID_TRACKOPERATION,        EBML_NEST,  0, 0, offsetof(MatroskaTrack, operation),    { .n = matroska_track_operation } },
     { MATROSKA_ID_TRACKCONTENTENCODINGS, EBML_NEST,  0, 0, 0,                                     { .n = matroska_track_encodings } },
     { MATROSKA_ID_TRACKMAXBLKADDID,      EBML_UINT,  0, 0, offsetof(MatroskaTrack, max_block_additional_id), { .u = 0 } },
+#ifdef AMFFMPEG
+    { MATROSKA_ID_TRACKBLKADDMAPPING,    EBML_NEST,  0, sizeof(MatroskaBlockAdditionMapping), offsetof(MatroskaTrack, block_addition_mappings), { .n = matroska_block_addition_mapping } },
+#endif
     { MATROSKA_ID_SEEKPREROLL,           EBML_UINT,  0, 0, offsetof(MatroskaTrack, seek_preroll), { .u = 0 } },
     { MATROSKA_ID_TRACKFLAGENABLED,      EBML_NONE },
     { MATROSKA_ID_TRACKFLAGLACING,       EBML_NONE },
@@ -628,9 +636,6 @@ static EbmlSyntax matroska_track[] = {
     { MATROSKA_ID_CODECDOWNLOADURL,      EBML_NONE },
     { MATROSKA_ID_TRACKMINCACHE,         EBML_NONE },
     { MATROSKA_ID_TRACKMAXCACHE,         EBML_NONE },
-#ifdef AMFFMPEG
-    { MATROSKA_ID_BLOCK_ADDITION_MAPPING,  EBML_NEST,  0, 0, offsetof(MatroskaTrack,block_addition_mapping), { .n = matroska_block_addition_mapping } },
-#endif
     CHILD_OF(matroska_tracks)
 };
 
@@ -2362,33 +2367,110 @@ static int get_qt_codec(MatroskaTrack *track, uint32_t *fourcc, enum AVCodecID *
 }
 
 #ifdef AMFFMPEG
-static void  matroska_parse_dv(AVStream *st,MatroskaTrack *track){
-    st->codec->has_dolby_vision_config_box = 1;
-    uint8_t profile = track->block_addition_mapping.block_add_id_extradata.data[2] >> 1;
-    uint8_t level = ((track->block_addition_mapping.block_add_id_extradata.data[2] & 0x1) << 5) | ((track->block_addition_mapping.block_add_id_extradata.data[3] >> 3) & 0x1f);
-    const uint8_t rpu_present_flag = (track->block_addition_mapping.block_add_id_extradata.data[3] >> 2) & 0x01;
-    const uint8_t el_present_flag = (track->block_addition_mapping.block_add_id_extradata.data[3] >> 1) & 0x01;
-    const uint8_t bl_present_flag = (track->block_addition_mapping.block_add_id_extradata.data[3] & 0x01);
+static int mkv_parse_dvcc_dvvc(AVFormatContext *s, AVStream *st,
+                            const uint8_t *buf_ptr, uint64_t size)
+{
+    int ret;
+    uint32_t buf;
+    AVDOVIDecoderConfigurationRecord *dovi;
+    size_t dovi_size;
 
-    int32_t bl_compatibility_id = 0;
-    if (track->block_addition_mapping.block_add_id_extradata.size >= 4) {
-        bl_compatibility_id = (int32_t)(track->block_addition_mapping.block_add_id_extradata.data[4] >> 4);
+    if (size > (1 << 30) || size < 4)
+        return AVERROR_INVALIDDATA;
+
+    dovi = av_dovi_alloc(&dovi_size);
+    if (!dovi)
+        return AVERROR(ENOMEM);
+
+    dovi->dv_version_major = *buf_ptr++;    // 8 bits
+    dovi->dv_version_minor = *buf_ptr++;    // 8 bits
+
+    buf = *buf_ptr++ << 8;
+    buf |= *buf_ptr++;
+
+    dovi->dv_profile        = (buf >> 9) & 0x7f;    // 7 bits
+    dovi->dv_level          = (buf >> 3) & 0x3f;    // 6 bits
+    dovi->rpu_present_flag  = (buf >> 2) & 0x01;    // 1 bit
+    dovi->el_present_flag   = (buf >> 1) & 0x01;    // 1 bit
+    dovi->bl_present_flag   =  buf       & 0x01;    // 1 bit
+
+    // Has enough remaining data
+    if (size >= 5) {
+        uint8_t buf = *buf_ptr++;
+        dovi->dv_bl_signal_compatibility_id = (buf >> 4) & 0x0f; // 4 bits
+    } else {
+        // 0 stands for None
+        // Dolby Vision V1.2.93 profiles and levels
+        dovi->dv_bl_signal_compatibility_id = 0;
     }
-    st->codec->has_dolby_vision_config_box = 1;
-    st->codec->dolby_vision_profile = profile;
-    st->codec->dolby_vision_level = level;
 
-    if (rpu_present_flag && el_present_flag && !bl_present_flag) {
+    ret = av_stream_add_side_data(st, AV_PKT_DATA_DOVI_CONF,
+                                  (uint8_t *)dovi, dovi_size);
+    if (ret < 0) {
+        av_free(dovi);
+        return ret;
+    }
+
+    av_log(s, AV_LOG_TRACE, "DOVI in dvcC/dvvC/dvwC box, version: %d.%d, profile: %d, level: %d, "
+           "rpu flag: %d, el flag: %d, bl flag: %d, compatibility id: %d\n",
+           dovi->dv_version_major, dovi->dv_version_minor,
+           dovi->dv_profile, dovi->dv_level,
+           dovi->rpu_present_flag,
+           dovi->el_present_flag,
+           dovi->bl_present_flag,
+           dovi->dv_bl_signal_compatibility_id);
+
+    st->codec->has_dolby_vision_config_box = 1;
+    // profile == (0, 1, 9) --> AVC; profile = (2,3,4,5,6,7,8) --> HEVC; profile == (10) --> AV01;
+    if (dovi->dv_profile > 10) {
+        av_log(s, AV_LOG_ERROR, "profile error:%x\n", dovi->dv_profile);
+        st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_UNKNOWN;
+    }
+    st->codec->dolby_vision_profile = dovi->dv_profile;
+    st->codec->dolby_vision_level = dovi->dv_level;
+    if (dovi->rpu_present_flag && dovi->el_present_flag && !dovi->bl_present_flag) {
         st->codec->dolby_vision_rpu_assoc = 1;
     } else {
         st->codec->dolby_vision_rpu_assoc = 0;
     }
+    st->codec->dolby_vision_bl_compat_id = dovi->dv_bl_signal_compatibility_id;
+    if (dovi->dv_bl_signal_compatibility_id != 0 &&
+        dovi->dv_bl_signal_compatibility_id != 1 &&
+        dovi->dv_bl_signal_compatibility_id != 2 &&
+        dovi->dv_bl_signal_compatibility_id != 4 &&
+        dovi->dv_bl_signal_compatibility_id != 6
+        ) {
+        av_log(s, AV_LOG_ERROR, "bl_compatibility_id error:%x\n", dovi->dv_bl_signal_compatibility_id);
+        //dv_bl_signal_compatibility_id error, can't be played .
+        st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_ERROR;
+    }
 
-    if (profile == 8 || profile == 9) {
-        st->codec->dolby_vision_bl_compat_id = bl_compatibility_id;
-     }
-    av_log(NULL, AV_LOG_INFO,"codec_tag=0x%x,has_dolby_vision_config_box=%d,extradata size=%d",st->codecpar->codec_tag,st->codec->has_dolby_vision_config_box,track->block_addition_mapping.block_add_id_extradata.size);
+    return 0;
+}
 
+static int mkv_parse_block_addition_mappings(AVFormatContext *s, AVStream *st, const MatroskaTrack *track)
+{
+    const EbmlList *mappings_list = &track->block_addition_mappings;
+    MatroskaBlockAdditionMapping *mappings = mappings_list->elem;
+    int ret;
+
+    for (int i = 0; i < mappings_list->nb_elem; i++) {
+        MatroskaBlockAdditionMapping *mapping = &mappings[i];
+
+        switch (mapping->type) {
+        case MKBETAG('d','v','c','C'):
+        case MKBETAG('d','v','v','C'):
+            if ((ret = mkv_parse_dvcc_dvvc(s, st, mapping->extradata.data, mapping->extradata.size)) < 0)
+                return ret;
+            break;
+        default:
+            av_log(s, AV_LOG_DEBUG,
+                   "Unknown block additional mapping type 0x%"PRIx64", value %"PRIu64", name \"%s\"\n",
+                   mapping->type, mapping->value, mapping->name ? mapping->name : "");
+        }
+    }
+
+    return 0;
 }
 #endif
 
@@ -2841,20 +2923,8 @@ static int matroska_parse_tracks(AVFormatContext *s)
             int display_height_mul = 1;
 
             st->codecpar->codec_type = AVMEDIA_TYPE_VIDEO;
-#ifdef AMFFMPEG
-            if (track->block_addition_mapping.block_add_id_value == MATROSKA_ADD_ID_TYPE_DVVC) {
-                st->codecpar->codec_tag = MKTAG('d', 'v', 'v', 'c');
-                matroska_parse_dv(st,track);
-            }
-            else if (track->block_addition_mapping.block_add_id_value  == MATROSKA_ADD_ID_TYPE_DVCC){
-                st->codecpar->codec_tag = MKTAG('d', 'v', 'c', 'c');
-                matroska_parse_dv(st,track);
-            }
-            else
-                st->codecpar->codec_tag  = fourcc;
-#else
             st->codecpar->codec_tag  = fourcc;
-#endif
+
             if (bit_depth >= 0)
                 st->codecpar->bits_per_coded_sample = bit_depth;
             st->codecpar->width      = track->video.pixel_width;
@@ -2964,6 +3034,11 @@ static int matroska_parse_tracks(AVFormatContext *s)
             if (track->flag_textdescriptions)
                 st->disposition |= AV_DISPOSITION_DESCRIPTIONS;
         }
+#ifdef AMFFMPEG
+        ret = mkv_parse_block_addition_mappings(s, st, track);
+        if (ret < 0)
+            return ret;
+#endif
     }
 
     return 0;
