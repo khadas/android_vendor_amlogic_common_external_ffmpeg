@@ -31,7 +31,7 @@ static int parse(AVCodecParserContext *ctx,
                  const uint8_t *data, int size)
 {
     GetBitContext gb;
-    int res, profile, keyframe;
+    int res, profile, keyframe, invisible, intraonly;
 
     *out_data = data;
     *out_size = size;
@@ -51,6 +51,13 @@ static int parse(AVCodecParserContext *ctx,
         keyframe = 0;
     } else {
         keyframe  = !get_bits1(&gb);
+        invisible = !get_bits1(&gb);
+        get_bits1(&gb); // errorres
+        if (!keyframe) {
+            intraonly = invisible ? get_bits1(&gb) : 0;
+
+            if (intraonly == 1) keyframe = 1;
+        }
     }
 
     if (!keyframe) {
