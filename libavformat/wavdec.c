@@ -627,6 +627,7 @@ break_loop:
                st->codecpar->block_align < INT_MAX / st->codecpar->channels) {
         st->codecpar->block_align *= st->codecpar->channels;
     }
+#ifdef AMFFMPEG
     if (st->codecpar->codec_id == AV_CODEC_ID_PCM_F64LE || st->codecpar->codec_id == AV_CODEC_ID_PCM_F64BE) {
         st->codecpar->block_align = 16384;  // default 48K 2ch
         if (st->codecpar->sample_rate >= 176400) {
@@ -636,6 +637,18 @@ break_loop:
             st->codecpar->block_align *= 2;
         }
     }
+    if (st->codecpar->codec_id == AV_CODEC_ID_PCM_S32LE || st->codecpar->codec_id == AV_CODEC_ID_PCM_S32BE) {
+        st->codecpar->block_align = 4096;  // default 48K 2ch: 10.66ms
+        if (st->codecpar->sample_rate >= 88200 && st->codecpar->sample_rate <= 96000) {
+            st->codecpar->block_align *= 2;
+        } else if (st->codecpar->sample_rate >= 176400 && st->codecpar->sample_rate <= 192000) {
+            st->codecpar->block_align *= 4;
+        }
+        if (st->codecpar->channels > 2) {
+            st->codecpar->block_align *= (st->codecpar->channels / 2);
+        }
+    }
+#endif
     ff_metadata_conv_ctx(s, NULL, wav_metadata_conv);
     ff_metadata_conv_ctx(s, NULL, ff_riff_info_conv);
     return 0;
