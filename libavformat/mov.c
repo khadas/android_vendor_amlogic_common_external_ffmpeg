@@ -4260,7 +4260,10 @@ static void mov_fix_index(MOVContext *mov, AVStream *st)
         if (msc->min_corrected_pts > 0) {
             av_log(mov->fc, AV_LOG_DEBUG, "Offset DTS by %"PRId64" to make first pts zero.\n", msc->min_corrected_pts);
             for (i = 0; i < st->nb_index_entries; ++i) {
-                st->index_entries[i].timestamp -= msc->min_corrected_pts;
+#ifdef AMFFMPEG
+                if (st->index_entries != NULL)
+#endif
+                    st->index_entries[i].timestamp -= msc->min_corrected_pts;
             }
         }
     }
