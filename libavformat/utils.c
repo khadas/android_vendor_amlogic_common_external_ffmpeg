@@ -2885,6 +2885,11 @@ static void estimate_timings_from_bit_rate(AVFormatContext *ic)
             st = ic->streams[i];
             if (st->codecpar->bit_rate <= 0 && st->internal->avctx->bit_rate > 0)
                 st->codecpar->bit_rate = st->internal->avctx->bit_rate;
+#ifdef AMFFMPEG
+            else if (st->codecpar->bit_rate <= 0 && st->internal->avctx->codec_id == AV_CODEC_ID_MPEG2VIDEO
+                    && !strcmp(ic->iformat->name, "mpegvideo") && st->internal->avctx->rc_max_rate > 0)
+                st->codecpar->bit_rate = st->internal->avctx->rc_max_rate;
+#endif
             if (st->codecpar->bit_rate > 0) {
                 if (INT64_MAX - st->codecpar->bit_rate < bit_rate) {
                     bit_rate = 0;
