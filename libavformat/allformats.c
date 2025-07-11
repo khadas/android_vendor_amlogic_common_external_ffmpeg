@@ -110,6 +110,7 @@ extern AVOutputFormat ff_cavsvideo_muxer;
 extern AVInputFormat  ff_cavs2video_demuxer;
 extern AVInputFormat  ff_av3a_demuxer;
 //extern AVOutputFormat ff_cavs2video_muxer;
+extern AVInputFormat  ff_iamf_demuxer;
 #endif
 extern AVInputFormat  ff_cdg_demuxer;
 extern AVInputFormat  ff_cdxl_demuxer;

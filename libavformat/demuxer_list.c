@@ -89,6 +89,7 @@ static const AVInputFormat * const demuxer_list[] = {
 #ifdef AMFFMPEG
     &ff_eac3_demuxer,
     &ff_av3a_demuxer,
+    &ff_iamf_demuxer,
 #endif
     &ff_epaf_demuxer,
     &ff_ffmetadata_demuxer,

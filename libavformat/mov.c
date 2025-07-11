@@ -61,6 +61,7 @@
 #ifdef AMFFMPEG
 #include "id3v2.h"
 #include "libavcodec/av1.h"
+#include "iamf_parse.h"
 #endif
 #include "mov_chan.h"
 #include "replaygain.h"
@@ -7835,6 +7836,79 @@ static int mov_read_dac4(MOVContext *c, AVIOContext *pb, MOVAtom atom) {
     return 0;
 }
 
+static int mov_read_iacb(MOVContext *c, AVIOContext *pb, MOVAtom atom)
+{
+    AVStream *st;
+    MOVStreamContext *sc;
+    AVIOContext descriptor_pb;
+    IAMFContext *iamf;
+    int64_t start_time, duration;
+    unsigned descriptors_size;
+    int nb_frames, disposition;
+    int version, ret;
+
+    if (atom.size < 5)
+        return AVERROR_INVALIDDATA;
+
+    if (c->fc->nb_streams < 1)
+        return 0;
+
+    version = avio_r8(pb);
+    if (version != 1) {
+        av_log(c->fc, AV_LOG_ERROR, "%s configurationVersion %d",
+               version < 1 ? "invalid" : "unsupported", version);
+        return AVERROR_INVALIDDATA;
+    }
+
+    descriptors_size = ffio_read_leb(pb);
+    if (!descriptors_size || descriptors_size > INT_MAX)
+        return AVERROR_INVALIDDATA;
+
+    st = c->fc->streams[c->fc->nb_streams - 1];
+    sc = st->priv_data;
+
+    if (st->codecpar->extradata) {
+        av_log(c->fc, AV_LOG_WARNING, "ignoring iacb\n");
+        return 0;
+    }
+
+    iamf = av_mallocz(sizeof(IAMFContext));
+    if (!iamf)
+        return AVERROR(ENOMEM);
+
+    st->codecpar->extradata = av_malloc(descriptors_size);
+    if (!st->codecpar->extradata)
+        return AVERROR(ENOMEM);
+    st->codecpar->extradata_size = descriptors_size;
+
+    ret = avio_read(pb, st->codecpar->extradata, descriptors_size);
+    if (ret != descriptors_size)
+        return ret < 0 ? ret : AVERROR_INVALIDDATA;
+
+    ffio_init_context(&descriptor_pb, st->codecpar->extradata, descriptors_size, 0, NULL, NULL, NULL, NULL);
+
+    ret = ff_iamfdec_read_descriptors(iamf, &descriptor_pb, descriptors_size, c->fc);
+    if (ret < 0)
+        return ret;
+
+    if (iamf->nb_codec_configs > 0) {
+        st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+        st->codecpar->codec_id = iamf->codec_configs[0]->codec_id;
+        st->codecpar->codec_tag = iamf->codec_configs[0]->codec_tag;
+        st->codecpar->sample_rate = iamf->codec_configs[0]->sample_rate;
+        st->codecpar->channels = 2;
+    }
+
+    av_dict_set_int(&st->metadata, "iamf", 1, 0);
+
+    ff_iamf_uninit_context(iamf);
+    av_freep(&iamf);
+    ret = 0;
+fail:
+
+    return ret;
+}
+
 #endif
 
 static const MOVParseTableEntry mov_default_parse_table[] = {
@@ -7948,7 +8022,9 @@ static const MOVParseTableEntry mov_default_parse_table[] = {
 { MKTAG('d','v','c','C'), mov_read_dvcc_dvvc },
 { MKTAG('d','v','v','C'), mov_read_dvcc_dvvc },
 #endif
-
+#ifdef AMFFMPEG
+{ MKTAG('i','a','c','b'), mov_read_iacb },
+#endif
 { 0, NULL }
 };
 

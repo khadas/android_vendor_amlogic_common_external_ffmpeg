@@ -922,6 +922,8 @@ libavformat/dtsdec.c
 libavformat/dtshddec.c 
 libavformat/ac3dec.c 
 libavformat/av3adec.c 
+libavformat/iamfdec.c
+libavformat/iamf_parse.c
 libavcodec/012v.c 
 libavcodec/4xm.c 
 libavcodec/8bps.c 
