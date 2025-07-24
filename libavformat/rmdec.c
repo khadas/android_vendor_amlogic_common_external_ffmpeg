@@ -1143,13 +1143,12 @@ static int rm_read_seek(AVFormatContext *s, int stream_index,
 #ifdef AMFFMPEG
     int i, index;
     int64_t pos_min = INT64_MAX;
-    AVStream *st;
     AVIndexEntry *e;
     if (pts == 0) {
         /* Find the min pos of stream from all streams when seek to 0,
          * ensure the video and audio packet can read from begin. */
         for (i = 0; i < s->nb_streams; i++) {
-            st = s->streams[i];
+            AVStream *st = s->streams[i];
             index = ff_index_search_timestamp(st->index_entries, st->nb_index_entries,
                                           pts, AVSEEK_FLAG_ANY);
             if (index >= 0 && index < st->nb_index_entries) {
@@ -1166,6 +1165,18 @@ static int rm_read_seek(AVFormatContext *s, int stream_index,
     if (ff_seek_frame_binary(s, stream_index, pts, flags) < 0)
         return -1;
     rm->audio_pkt_cnt = 0;
+
+#ifdef AMFFMPEG
+    /* clear sub_packet_cnt after seek */
+    for (i = 0; i < s->nb_streams; i++) {
+        AVStream *st = s->streams[i];
+        RMStream *ast = st->priv_data;
+        if (ast) {
+            ast->sub_packet_cnt = 0;
+        }
+    }
+#endif
+
     return 0;
 }
 
