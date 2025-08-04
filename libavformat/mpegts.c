@@ -3554,6 +3554,18 @@ static int mpegts_probe(const AVProbeData *p)
     ff_dlog(0, "TS score: %d %d\n", sumscore, maxscore);
 
     if        (check_count > CHECK_COUNT && sumscore > 6) {
+#ifdef AMFFMPEG
+        /* wav media return 0 */
+        if (!memcmp(p->buf + 8, "WAVE", 4)
+            && (AVPROBE_SCORE_MAX + sumscore - CHECK_COUNT >= AVPROBE_SCORE_MAX - 1)) {
+            if (!memcmp(p->buf, "RIFF", 4) || !memcmp(p->buf, "RIFX", 4))
+                return 0;
+            else if ((!memcmp(p->buf,      "RF64", 4) ||
+                      !memcmp(p->buf,      "BW64", 4)) &&
+                     !memcmp(p->buf + 12, "ds64", 4))
+                return 0;
+        }
+#endif
         return AVPROBE_SCORE_MAX   + sumscore - CHECK_COUNT;
     } else if (check_count >= CHECK_COUNT && sumscore > 6) {
         return AVPROBE_SCORE_MAX/2 + sumscore - CHECK_COUNT;
