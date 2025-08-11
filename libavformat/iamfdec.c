@@ -78,13 +78,19 @@ static int iamf_read_header(AVFormatContext *s)
         return AVERROR(ENOMEM);
 
     ret = ff_iamfdec_read_descriptors(iamf, s->pb, INT_MAX, s);
-    if (ret < 0)
+    if (ret < 0) {
+        ff_iamf_uninit_context(iamf);
+        av_freep(&iamf);
         return ret;
+    }
 
     if (iamf->nb_codec_configs > 0) {
         AVStream *st = avformat_new_stream(s, NULL);
-        if (!st)
+        if (!st) {
+            ff_iamf_uninit_context(iamf);
+            av_freep(&iamf);
             return AVERROR(ENOMEM);
+        }
 
         st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
         st->codecpar->codec_id = iamf->codec_configs[0]->codec_id;
@@ -98,13 +104,19 @@ static int iamf_read_header(AVFormatContext *s)
         int64_t iamf_header_size = avio_tell(s->pb);
         st->codecpar->extradata_size = iamf_header_size;
         st->codecpar->extradata = av_malloc(iamf_header_size);
-        if (!st->codecpar->extradata)
+        if (!st->codecpar->extradata) {
+            ff_iamf_uninit_context(iamf);
+            av_freep(&iamf);
             return AVERROR(ENOMEM);
+        }
 
         avio_seek(s->pb, 0, SEEK_SET);
         ret = avio_read(s->pb, st->codecpar->extradata, iamf_header_size);
-        if (ret != iamf_header_size)
+        if (ret != iamf_header_size) {
+            ff_iamf_uninit_context(iamf);
+            av_freep(&iamf);
             return ret < 0 ? ret : AVERROR_INVALIDDATA;
+        }
 
         av_dict_set_int(&st->metadata, "iamf", 1, 0);
 

@@ -7877,19 +7877,28 @@ static int mov_read_iacb(MOVContext *c, AVIOContext *pb, MOVAtom atom)
         return AVERROR(ENOMEM);
 
     st->codecpar->extradata = av_malloc(descriptors_size);
-    if (!st->codecpar->extradata)
+    if (!st->codecpar->extradata) {
+        ff_iamf_uninit_context(iamf);
+        av_freep(&iamf);
         return AVERROR(ENOMEM);
+    }
     st->codecpar->extradata_size = descriptors_size;
 
     ret = avio_read(pb, st->codecpar->extradata, descriptors_size);
-    if (ret != descriptors_size)
+    if (ret != descriptors_size) {
+        ff_iamf_uninit_context(iamf);
+        av_freep(&iamf);
         return ret < 0 ? ret : AVERROR_INVALIDDATA;
+    }
 
     ffio_init_context(&descriptor_pb, st->codecpar->extradata, descriptors_size, 0, NULL, NULL, NULL, NULL);
 
     ret = ff_iamfdec_read_descriptors(iamf, &descriptor_pb, descriptors_size, c->fc);
-    if (ret < 0)
+    if (ret < 0) {
+        ff_iamf_uninit_context(iamf);
+        av_freep(&iamf);
         return ret;
+    }
 
     if (iamf->nb_codec_configs > 0) {
         st->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
