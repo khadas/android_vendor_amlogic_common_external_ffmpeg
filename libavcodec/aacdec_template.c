@@ -604,6 +604,7 @@ static void flush(AVCodecContext *avctx)
                     // LTP buffer related data buffer
                     // or windowing overlapping
                     memset(che->ch[j].coeffs, 0, sizeof(che->ch[j].coeffs));
+                    AAC_RENAME(ff_aac_sbr_ctx_close)(&che->sbr);
                     // sbr context should be reseted and function pointers should be applied too
                     memset(&che->sbr, 0, sizeof(che->sbr));
                     AAC_RENAME(ff_aac_sbr_ctx_init)(ac, &che->sbr, type);
