@@ -3995,6 +3995,9 @@ static int matroska_read_packet(AVFormatContext *s, AVPacket *pkt)
 {
     MatroskaDemuxContext *matroska = s->priv_data;
     int ret = 0;
+#ifdef AMFFMPEG
+    int parse_cluster_ret = 0;
+#endif
 
     if (matroska->resync_pos == -1) {
         // This can only happen if generic seeking has been used.
@@ -4004,7 +4007,16 @@ static int matroska_read_packet(AVFormatContext *s, AVPacket *pkt)
     while (matroska_deliver_packet(matroska, pkt)) {
         if (matroska->done)
             return (ret < 0) ? ret : AVERROR_EOF;
+#ifdef AMFFMPEG
+        parse_cluster_ret = matroska_parse_cluster(matroska);
+        if (parse_cluster_ret == AVERROR_INVALIDDATA) {
+            av_log(matroska->ctx, AV_LOG_ERROR, "[%s:%d] parse cluster error, return AVERROR_INVALIDDATA.\n",  __FUNCTION__, __LINE__);
+            return AVERROR_INVALIDDATA;
+        }
+        if (parse_cluster_ret < 0 && !matroska->done)
+#else
         if (matroska_parse_cluster(matroska) < 0 && !matroska->done)
+#endif
             ret = matroska_resync(matroska, matroska->resync_pos);
     }
 
