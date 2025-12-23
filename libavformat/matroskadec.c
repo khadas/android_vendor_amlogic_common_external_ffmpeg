@@ -4010,6 +4010,8 @@ static int matroska_read_packet(AVFormatContext *s, AVPacket *pkt)
 #ifdef AMFFMPEG
         parse_cluster_ret = matroska_parse_cluster(matroska);
         if (parse_cluster_ret == AVERROR_INVALIDDATA) {
+            if (!matroska->done)
+                ret = matroska_resync(matroska, matroska->resync_pos);
             av_log(matroska->ctx, AV_LOG_ERROR, "[%s:%d] parse cluster error, return AVERROR_INVALIDDATA.\n",  __FUNCTION__, __LINE__);
             return AVERROR_INVALIDDATA;
         }
