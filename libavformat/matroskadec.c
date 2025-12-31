@@ -2004,8 +2004,60 @@ static void matroska_add_index_entries(MatroskaDemuxContext *matroska)
     }
 }
 
+#ifdef AMFFMPEG
+static void matroska_scan_for_cues_from_end(MatroskaDemuxContext *matroska, int64_t file_size)
+{
+    AVIOContext *pb = matroska->ctx->pb;
+    int64_t original_pos = avio_tell(pb);
+    const int64_t scan_size = 512 * 1024; // 512KB
+    int64_t scan_start = FFMAX(0, file_size - scan_size);
+    uint8_t buffer[64 * 1024];
+    int64_t pos = scan_start;
+    int found = 0;
+
+    av_log(matroska->ctx, AV_LOG_INFO, "Optimized scan for cues from %"PRId64"\n", scan_start);
+
+    // Read and scan by block
+    while (pos < file_size - 4 && !found) {
+        int64_t read_size = FFMIN(sizeof(buffer), file_size - pos);
+        int ret;
+
+        if (avio_seek(pb, pos, SEEK_SET) < 0)
+            break;
+
+        ret = avio_read(pb, buffer, read_size);
+        if (ret < 4)
+            break;
+
+        for (int i = 0; i < ret - 3; i++) {
+            if (buffer[i] == 0x1C && buffer[i+1] == 0x53 &&
+                buffer[i+2] == 0xBB && buffer[i+3] == 0x6B) {
+                int64_t cues_pos = pos + i;
+
+                if (avio_seek(pb, cues_pos, SEEK_SET) >= 0) {
+                    if (matroska_parse_seekhead_entry(matroska, cues_pos) >= 0) {
+                        av_log(matroska->ctx, AV_LOG_INFO,
+                               "Found cues via optimized scan at %"PRId64"\n", cues_pos);
+                        found = 1;
+                        break;
+                    }
+                }
+                matroska->cues_parsing_deferred = -1;
+            }
+        }
+
+        pos += read_size - 1024;
+    }
+
+    avio_seek(pb, original_pos, SEEK_SET);
+}
+#endif
+
 static void matroska_parse_cues(MatroskaDemuxContext *matroska) {
     int i;
+#ifdef AMFFMPEG
+    int found = 0;
+#endif
 
     if (matroska->ctx->flags & AVFMT_FLAG_IGNIDX)
         return;
@@ -2016,10 +2068,26 @@ static void matroska_parse_cues(MatroskaDemuxContext *matroska) {
             if (matroska_parse_seekhead_entry(matroska, elem->pos) < 0)
                 matroska->cues_parsing_deferred = -1;
             elem->parsed = 1;
+#ifdef AMFFMPEG
+            found = 1;
+#endif
             break;
         }
     }
 
+#ifdef AMFFMPEG
+    /*
+     * Fallback:
+     * There is no cues in SeekHead, try to scan Cues from the end of the file.
+     */
+    if (!found && matroska->ctx->pb &&
+        matroska->cues_parsing_deferred >= 0) {
+        int64_t file_size = avio_size(matroska->ctx->pb);
+        if (file_size > 0) {
+            matroska_scan_for_cues_from_end(matroska, file_size);
+        }
+    }
+#endif
     matroska_add_index_entries(matroska);
 }
 
