@@ -364,6 +364,10 @@ void ff_mp4_parse_es_descr(AVIOContext *pb, int *es_id);
 #define MOV_SAMPLE_DEPENDENCY_YES     0x1
 #define MOV_SAMPLE_DEPENDENCY_NO      0x2
 
+#ifdef AMFFMPEG
+#define MOV_MP4_FPCM_TAG   MKTAG('f', 'p', 'c', 'm')
+#define MOV_MP4_IPCM_TAG   MKTAG('i', 'p', 'c', 'm')
+#endif
 
 #define TAG_IS_AVCI(tag)                    \
     ((tag) == MKTAG('a', 'i', '5', 'p') ||  \
