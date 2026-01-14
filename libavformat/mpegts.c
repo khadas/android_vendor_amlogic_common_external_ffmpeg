@@ -886,6 +886,7 @@ static const StreamType SCTE_types[] = {
 static const StreamType MISC_types[] = {
     { 0x81, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_AC3 },
 #ifdef AMFFMPEG
+    { 0x83, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_TRUEHD },
     { 0x87, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_EAC3 },
 #endif
     { 0x8a, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_DTS },
@@ -1057,8 +1058,12 @@ static int mpegts_set_stream_info(AVStream *st, PESContext *pes,
         sub_pes->sub_st = pes->sub_st = sub_st;
 #endif
     }
-    if (st->codecpar->codec_id == AV_CODEC_ID_NONE)
+    if (st->codecpar->codec_id == AV_CODEC_ID_NONE) {
+#ifdef AMFFMPEG
+        av_log(pes->stream, AV_LOG_DEBUG, "find stream type from MISC_types");
+#endif
         mpegts_find_stream_type(st, pes->stream_type, MISC_types);
+    }
     if (st->codecpar->codec_id == AV_CODEC_ID_NONE) {
         st->codecpar->codec_id  = old_codec_id;
         st->codecpar->codec_type = old_codec_type;
