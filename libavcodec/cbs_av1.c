@@ -861,6 +861,13 @@ static int cbs_av1_ref_tile_data(CodedBitstreamContext *ctx,
     // Must be byte-aligned at this point.
     av_assert0(pos % 8 == 0);
 
+#if AMFFMPEG
+    if (!unit->data || !unit->data_ref) {
+        av_log(ctx->log_ctx, AV_LOG_ERROR, "Missing data_ref for tile group unit.\n");
+        return AVERROR_INVALIDDATA;
+    }
+#endif
+
     td->data_ref = av_buffer_ref(unit->data_ref);
     if (!td->data_ref)
         return AVERROR(ENOMEM);
