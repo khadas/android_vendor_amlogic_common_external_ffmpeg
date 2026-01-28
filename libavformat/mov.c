@@ -7186,7 +7186,9 @@ static int mov_read_tenc(MOVContext *c, AVIOContext *pb, MOVAtom atom)
     AVStream *st;
     MOVStreamContext *sc;
     unsigned int version, pattern, is_protected, iv_size;
-
+#ifdef AMFFMPEG
+    av_dict_set(&c->fc->metadata, "tenc_box", "crypto", 0);
+#endif
     if (c->fc->nb_streams < 1)
         return 0;
     st = c->fc->streams[c->fc->nb_streams-1];
