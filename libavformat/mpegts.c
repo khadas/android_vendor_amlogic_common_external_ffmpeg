@@ -3201,7 +3201,7 @@ static void sdt_cb(MpegTSFilter *filter, const uint8_t *section, int section_len
                         if (desc_len > 2 && desc_len < 6)
                             break;
 
-                        if (stream_content != 0xFB && component_type != 0x06)
+                        if (stream_content != 0xFB || component_type != 0x06)
                             break;
 
                         uint8_t data2 = get8(&p, p_end);
