@@ -68,6 +68,14 @@ static void vc1_extract_header(AVCodecParserContext *s, AVCodecContext *avctx,
     vpc->v.s.avctx = avctx;
     vpc->v.parse_only = 1;
     init_get_bits8(&gb, buf, buf_size);
+
+#ifdef AMFFMPEG
+    if (vpc->v.profile == 0 && vpc->v.level == 0 && avctx->profile > 0) {
+        vpc->v.profile = avctx->profile;
+        av_log(avctx, AV_LOG_INFO, "vcl profile not found after seek, use avcodecContext profile: %d\n", avctx->profile);
+    }
+#endif
+
     switch (vpc->prev_start_code) {
     case VC1_CODE_SEQHDR & 0xFF:
         ff_vc1_decode_sequence_header(avctx, &vpc->v, &gb);
