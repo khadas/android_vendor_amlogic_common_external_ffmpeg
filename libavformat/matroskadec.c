@@ -2005,6 +2005,7 @@ static void matroska_add_index_entries(MatroskaDemuxContext *matroska)
 }
 
 #ifdef AMFFMPEG
+#define PARSE_CUES_MAX_RETRY 8
 static void matroska_scan_for_cues_from_end(MatroskaDemuxContext *matroska, int64_t file_size)
 {
     AVIOContext *pb = matroska->ctx->pb;
@@ -2014,11 +2015,12 @@ static void matroska_scan_for_cues_from_end(MatroskaDemuxContext *matroska, int6
     uint8_t buffer[64 * 1024];
     int64_t pos = scan_start;
     int found = 0;
+    int retry = 0;
 
     av_log(matroska->ctx, AV_LOG_INFO, "Optimized scan for cues from %"PRId64"\n", scan_start);
 
     // Read and scan by block
-    while (pos < file_size - 4 && !found) {
+    while (pos < file_size - 4 && !found && ++retry <= PARSE_CUES_MAX_RETRY) {
         int64_t read_size = FFMIN(sizeof(buffer), file_size - pos);
         int ret;
 
