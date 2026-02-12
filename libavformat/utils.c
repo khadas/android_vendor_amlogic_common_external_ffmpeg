@@ -2948,6 +2948,8 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
 #ifdef AMFFMPEG
     int64_t limit_position = 0;
     int64_t max_position = 0;
+    int retry_max = 0;
+    int64_t estimate_size = 0;
 #endif
     int retry = 0;
 
@@ -2977,15 +2979,33 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
     /* estimate the end time (duration) */
     /* XXX: may need to support wrapping */
     filesize = ic->pb ? avio_size(ic->pb) : 0;
+#ifdef AMFFMPEG
+    if (filesize > 1.5 * 1024 * 1024 * 1024) {
+        retry_max = 3;
+        estimate_size = 1024 * 1024;
+    }
+#endif
     do {
         is_end = found_duration;
-        offset = filesize - (DURATION_MAX_READ_SIZE << retry);
+#ifdef AMFFMPEG
+        if (estimate_size == 0) {
+            offset = filesize - (retry_max == 0 ? DURATION_MAX_READ_SIZE << retry : retry_max);
+        } else
+#endif
+        {
+            offset = filesize - (retry_max == 0 ? estimate_size << retry : retry_max);
+        }
         if (offset < 0)
             offset = 0;
 
         avio_seek(ic->pb, offset, SEEK_SET);
         read_size = 0;
         for (;;) {
+#ifdef AMFFMPEG
+            if (estimate_size != 0 && read_size >= (estimate_size << (FFMAX(retry - 1, 0))))
+                break;
+            else
+#endif
             if (read_size >= DURATION_MAX_READ_SIZE << (FFMAX(retry - 1, 0)))
                 break;
 
@@ -3100,7 +3120,7 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
             } else {
                 found_pes_header = 1;
             }
-        }while (offset && (offset < filesize));
+        } while (offset && (offset < filesize));
 
         /*Look for the last pts beside the last pes header*/
         offset = offset - (DURATION_MAX_READ_SIZE);
@@ -3151,6 +3171,10 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
 
                     st->internal->info->last_duration = duration;
                 }
+                // Record the actual and valid filesize
+                char validFileSize[64];
+                snprintf(validFileSize, sizeof(validFileSize), "%lld", offset);
+                av_dict_set(&ic->metadata, "validFileSize", validFileSize, 0);
                 av_packet_unref(pkt);
                 break;
             }
