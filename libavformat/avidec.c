@@ -1209,6 +1209,11 @@ static int avi_sync(AVFormatContext *s, int exit_early)
     unsigned int size;
     int64_t i, sync;
 
+#ifdef AMFFMPEG
+    static int64_t continuous_zero_size_bytes = 0;
+    const int64_t ZERO_SIZE_THRESHOLD = 2 * 1024 * 1024;
+#endif
+
 start_sync:
     memset(d, -1, sizeof(d));
     for (i = sync = avio_tell(pb); !avio_feof(pb); i++) {
@@ -1219,6 +1224,25 @@ start_sync:
         d[7] = avio_r8(pb);
 
         size = d[4] + (d[5] << 8) + (d[6] << 16) + (d[7] << 24);
+
+#ifdef AMFFMPEG
+        if (size == 0) {
+            continuous_zero_size_bytes += 1;
+            if (continuous_zero_size_bytes >= ZERO_SIZE_THRESHOLD) {
+                av_log(s, AV_LOG_ERROR, "Continuously 2MB size 0, seek to the end of the file and return EOF\n");
+                if (avi->fsize > 0) {
+                    int seek_ret = avio_seek(pb, avi->fsize, SEEK_SET);
+                    if (seek_ret < 0) {
+                        av_log(s, AV_LOG_ERROR, "Seek failed to reach the end of the file (error code:% d), still returns EOF\n", seek_ret);
+                    }
+                }
+                continuous_zero_size_bytes = 0;
+                return AVERROR_EOF;
+            }
+        } else {
+            continuous_zero_size_bytes = 0;
+        }
+#endif
 
         n = get_stream_idx(d + 2);
         ff_tlog(s, "%X %X %X %X %X %X %X %X %"PRId64" %u %d\n",
@@ -1232,12 +1256,18 @@ start_sync:
             (d[0] == 'J' && d[1] == 'U' && d[2] == 'N' && d[3] == 'K') ||
             (d[0] == 'i' && d[1] == 'd' && d[2] == 'x' && d[3] == '1') ||
             (d[0] == 'i' && d[1] == 'n' && d[2] == 'd' && d[3] == 'x')) {
+#ifdef AMFFMPEG
+            continuous_zero_size_bytes = 0;
+#endif
             avio_skip(pb, size);
             goto start_sync;
         }
 
         // parse stray LIST
         if (d[0] == 'L' && d[1] == 'I' && d[2] == 'S' && d[3] == 'T') {
+#ifdef AMFFMPEG
+            continuous_zero_size_bytes = 0;
+#endif
             avio_skip(pb, 4);
             goto start_sync;
         }
@@ -1250,11 +1280,17 @@ start_sync:
 
         // detect ##ix chunk and skip
         if (d[2] == 'i' && d[3] == 'x' && n < s->nb_streams) {
+#ifdef AMFFMPEG
+            continuous_zero_size_bytes = 0;
+#endif
             avio_skip(pb, size);
             goto start_sync;
         }
 
         if (d[2] == 'w' && d[3] == 'c' && n < s->nb_streams) {
+#ifdef AMFFMPEG
+            continuous_zero_size_bytes = 0;
+#endif
             avio_skip(pb, 16 * 3 + 8);
             goto start_sync;
         }
@@ -1291,6 +1327,9 @@ start_sync:
             }
 
             if (d[2] == 'p' && d[3] == 'c' && size <= 4 * 256 + 4) {
+#ifdef AMFFMPEG
+                continuous_zero_size_bytes = 0;
+#endif
                 int k    = avio_r8(pb);
                 int last = (k + avio_r8(pb) - 1) & 0xFF;
 
@@ -1307,6 +1346,9 @@ start_sync:
                        d[2] * 256 + d[3] == ast->prefix /* ||
                        (d[2] == 'd' && d[3] == 'c') ||
                        (d[2] == 'w' && d[3] == 'b') */) {
+#ifdef AMFFMPEG
+                continuous_zero_size_bytes = 0;
+#endif
                 if (exit_early)
                     return 0;
                 if (d[2] * 256 + d[3] == ast->prefix)
@@ -1343,6 +1385,10 @@ start_sync:
             }
         }
     }
+
+#ifdef AMFFMPEG
+     continuous_zero_size_bytes = 0;
+#endif
 
     if (pb->error)
         return pb->error;
