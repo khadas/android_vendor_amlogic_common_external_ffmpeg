@@ -1445,6 +1445,15 @@ static int asf_parse_packet(AVFormatContext *s, AVIOContext *pb, AVPacket *pkt)
                     }
                 }
             }
+#ifdef AMFFMPEG
+            if (s->streams[asf->stream_index]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO &&
+                asf_st->pkt.pts == AV_NOPTS_VALUE && asf_st->pkt.dts != AV_NOPTS_VALUE &&
+                (asf_st->pkt.flags & AV_PKT_FLAG_KEY)) {
+                asf_st->pkt.pts = asf_st->pkt.dts;
+                av_log(NULL, AV_LOG_ERROR,  "video pts=%lld dts=%lld key=%d\n",
+                        asf_st->pkt.pts, asf_st->pkt.dts, asf_st->pkt.flags & AV_PKT_FLAG_KEY);
+            }
+#endif
             asf_st->frag_offset         = 0;
             *pkt                        = asf_st->pkt;
             asf_st->pkt.buf             = 0;
