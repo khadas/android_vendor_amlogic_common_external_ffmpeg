@@ -923,6 +923,9 @@ static int ebml_read_num(MatroskaDemuxContext *matroska, AVIOContext *pb,
             av_log(matroska->ctx, AV_LOG_ERROR,
                    "0x00 at pos %"PRId64" (0x%"PRIx64") invalid as first byte "
                    "of an EBML number\n", pos, pos);
+#ifdef AMFFMPEG
+            return AVERROR_EOF;
+#endif
         } else {
             av_log(matroska->ctx, AV_LOG_ERROR,
                    "Length %d indicated by an EBML number's first byte 0x%02x "
@@ -4079,11 +4082,9 @@ static int matroska_read_packet(AVFormatContext *s, AVPacket *pkt)
             return (ret < 0) ? ret : AVERROR_EOF;
 #ifdef AMFFMPEG
         parse_cluster_ret = matroska_parse_cluster(matroska);
-        if (parse_cluster_ret == AVERROR_INVALIDDATA) {
-            if (!matroska->done)
-                ret = matroska_resync(matroska, matroska->resync_pos);
-            av_log(matroska->ctx, AV_LOG_ERROR, "[%s:%d] parse cluster error, return AVERROR_INVALIDDATA.\n",  __FUNCTION__, __LINE__);
-            return AVERROR_INVALIDDATA;
+        if (parse_cluster_ret == AVERROR_EOF) {
+            av_log(matroska->ctx, AV_LOG_ERROR, "[%s:%d] parse cluster error, parse_cluster_ret:AVERROR_EOF\n",  __FUNCTION__, __LINE__);
+            return parse_cluster_ret;
         }
         if (parse_cluster_ret < 0 && !matroska->done)
 #else
