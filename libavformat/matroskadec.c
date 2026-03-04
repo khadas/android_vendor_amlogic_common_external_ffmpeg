@@ -2718,6 +2718,11 @@ static int matroska_parse_tracks(AVFormatContext *s)
                 codec_id        = ff_codec_get_id(ff_codec_movvideo_tags,
                                                   fourcc);
             extradata_offset    = 40;
+#ifdef AMFFMPEG
+            if (track->type == MATROSKA_TRACK_TYPE_VIDEO) {
+                av_dict_set_int(&st->metadata, "pts_only", 1, 0);
+            }
+#endif
         } else if (!strcmp(track->codec_id, "A_MS/ACM") &&
                    track->codec_priv.size >= 14         &&
                    track->codec_priv.data) {
