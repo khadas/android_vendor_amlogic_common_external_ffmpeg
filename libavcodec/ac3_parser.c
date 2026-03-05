@@ -326,7 +326,25 @@ static int ac3_sync(uint64_t state, AACAC3ParseContext *hdr_info,
 
     if(err < 0)
         return 0;
+#ifdef AMFFMPEG
+    if (hdr.bitstream_id > 10) {
+        if (hdr.frame_type == EAC3_FRAME_TYPE_INDEPENDENT) {
+            if (hdr_info->group_size > 0 && hdr_info->group_samples > 0) {
+                hdr.bit_rate = hdr_info->group_size * 8 *
+                                  hdr.sample_rate /
+                                  hdr_info->group_samples;
+            } else {
+                hdr.bit_rate = 0;
+            }
 
+            hdr_info->group_size = hdr.frame_size;
+            hdr_info->group_samples = hdr.num_blocks * 256;
+        } else {
+            hdr_info->group_size += hdr.frame_size;
+            hdr.bit_rate = 0;
+        }
+    }
+#endif
     hdr_info->sample_rate = hdr.sample_rate;
     hdr_info->bit_rate = hdr.bit_rate;
     hdr_info->channels = hdr.channels;
@@ -353,6 +371,10 @@ static int ac3_sync(uint64_t state, AACAC3ParseContext *hdr_info,
 static av_cold int ac3_parse_init(AVCodecParserContext *s1)
 {
     AACAC3ParseContext *s = s1->priv_data;
+#ifdef AMFFMPEG
+    s->group_size = 0;
+    s->group_samples = 0;
+#endif
     s->header_size = AC3_HEADER_SIZE;
     s->sync = ac3_sync;
     return 0;

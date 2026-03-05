@@ -57,6 +57,10 @@ typedef struct AACAC3ParseContext {
     int need_next_header;
     int frame_number;
     enum AVCodecID codec_id;
+#ifdef AMFFMPEG
+    uint16_t group_size;
+    int group_samples;
+#endif
 } AACAC3ParseContext;
 
 int ff_aac_ac3_parse(AVCodecParserContext *s1,
