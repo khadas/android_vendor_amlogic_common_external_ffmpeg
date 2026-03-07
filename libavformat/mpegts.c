@@ -304,6 +304,9 @@ typedef struct PESContext {
 #ifdef AMFFMPEG
     int pts_checked_count;
     int pts_only_count;
+    int pts_continue_count;
+    int64_t first_pkt_pts;
+    int64_t last_pkt_pts;
 #endif
 } PESContext;
 
@@ -1394,15 +1397,42 @@ skip:
                     r += 5;
                 }
 #ifdef AMFFMPEG
-#define PTS_CHECK_COUNT 10
-                if (pes->pts_checked_count < PTS_CHECK_COUNT) {
+#define PTS_ONLY_CHECK_COUNT 10
+#define PTS_MAX_CHECK_COUNT 19
+#define PTS_DIFF_MAX 4500
+#define PTS_DIFF_MIN 1500
+                if (pes->pts_checked_count < PTS_MAX_CHECK_COUNT) {
                     pes->pts_checked_count++;
                     if ((flags & 0xc0) == 0x80) {
                         pes->pts_only_count++;
                     }
-                    if (pes->pts_only_count == PTS_CHECK_COUNT
+                    if (pes->pts_only_count == PTS_ONLY_CHECK_COUNT
                         && pes->st && pes->st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
                         av_dict_set_int(&pes->st->metadata, "pts_only", 1, 0);
+                    }
+                    if (pes->st && pes->st->codecpar->codec_id == AV_CODEC_ID_MPEG2VIDEO) {
+                        if (pes->first_pkt_pts == AV_NOPTS_VALUE) {
+                            pes->first_pkt_pts = pes->last_pkt_pts = pes->pts;
+                        } else {
+                            int64_t pts_diff = pes->pts - pes->last_pkt_pts;
+                            if (pts_diff >= PTS_DIFF_MIN && pts_diff <= PTS_DIFF_MAX) {
+                                pes->pts_continue_count++;
+                            } else {
+                                pes->pts_continue_count = 0;
+                            }
+                            pes->last_pkt_pts = pes->pts;
+                        }
+                        /* Compute the average PTS interval after verifying enough frames.
+                           Use an even number of PTS values for calculation (18 intervals = 19 PTS).
+                        */
+                        if (pes->first_pkt_pts != AV_NOPTS_VALUE && pes->last_pkt_pts != AV_NOPTS_VALUE
+                            && pes->pts_continue_count == PTS_MAX_CHECK_COUNT - 1) {
+                            int64_t avg_pts_duration =
+                                (pes->last_pkt_pts - pes->first_pkt_pts) / pes->pts_continue_count;
+                            if (avg_pts_duration >= 1500 && avg_pts_duration <= 4500) {
+                                av_dict_set_int(&pes->st->metadata, "avg_pts_duration", avg_pts_duration, 0);
+                            }
+                        }
                     }
                 }
 #endif
@@ -1561,6 +1591,9 @@ static PESContext *add_pes_stream(MpegTSContext *ts, int pid, int pcr_pid)
 #ifdef AMFFMPEG
     pes->pts_checked_count = 0;
     pes->pts_only_count = 0;
+    pes->pts_continue_count = 0;
+    pes->first_pkt_pts = AV_NOPTS_VALUE;
+    pes->last_pkt_pts = AV_NOPTS_VALUE;
 #endif
     tss          = mpegts_open_pes_filter(ts, pid, mpegts_push_data, pes);
     if (!tss) {
