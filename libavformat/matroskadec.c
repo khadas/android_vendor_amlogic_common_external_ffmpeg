@@ -45,6 +45,9 @@
 #include "libavutil/time_internal.h"
 #include "libavutil/spherical.h"
 #ifdef AMFFMPEG
+#ifdef __ANDROID__
+#include <cutils/properties.h>
+#endif
 #include "libavutil/dovi_meta.h"
 #endif
 #include "libavcodec/bytestream.h"
@@ -3127,6 +3130,12 @@ static int matroska_can_seek(AVFormatContext *s) {
     MatroskaDemuxContext *matroska = s->priv_data;
     if (matroska->index.nb_elem == 0 &&
         matroska->cues_parsing_deferred == -1) {
+#ifdef __ANDROID__
+        if (property_get_int32("vendor.media.special_mkv_seek.enable", 0) && matroska->seekhead.nb_elem == 4) {
+            av_log(NULL,AV_LOG_WARNING,"special mkv canseek. index.nb_elem:%d, seekhead.nb_elem:%d",matroska->index.nb_elem, matroska->seekhead.nb_elem);
+            return 1;
+        }
+#endif
         av_log(NULL,AV_LOG_ERROR,"unsupported seek funftion. index.nb_elem:%d, seekhead.nb_elem:%d",matroska->index.nb_elem, matroska->seekhead.nb_elem);
         return 0;
     }
