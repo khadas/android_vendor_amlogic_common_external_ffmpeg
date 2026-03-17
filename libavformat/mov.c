@@ -5558,6 +5558,12 @@ static int mov_read_trun(MOVContext *c, AVIOContext *pb, MOVAtom atom)
         return 0;
 
     requested_size = (st->nb_index_entries + entries) * sizeof(AVIndexEntry);
+#ifdef AMFFMPEG
+    if (requested_size >= 512 * 1024 * 1024) {
+        av_log(c->fc, AV_LOG_ERROR, "Invalid requested_size for realloc\n");
+        return AVERROR(ENOMEM);
+    }
+#endif
     new_entries = av_fast_realloc(st->index_entries,
                                   &st->index_entries_allocated_size,
                                   requested_size);
