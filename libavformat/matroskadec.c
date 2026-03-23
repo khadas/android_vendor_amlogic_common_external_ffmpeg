@@ -2091,7 +2091,7 @@ static void matroska_parse_cues(MatroskaDemuxContext *matroska) {
     if (!found && matroska->ctx->pb &&
         matroska->cues_parsing_deferred >= 0) {
         int64_t file_size = avio_size(matroska->ctx->pb);
-        if (file_size > 0) {
+        if (file_size > 10 * 1024 * 1024) { /* 10MB */
             matroska_scan_for_cues_from_end(matroska, file_size);
         }
     }
