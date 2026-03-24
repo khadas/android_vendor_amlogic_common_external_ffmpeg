@@ -153,8 +153,10 @@ static int dsf_read_packet(AVFormatContext *s, AVPacket *pkt)
     int64_t pos = avio_tell(pb);
     int ret;
 
-    if (pos >= dsf->data_end)
+    // Drop the last frame, to avoid half-frames causing noise.
+    if ((pos + st->codecpar->block_align) >= dsf->data_end) {
         return AVERROR_EOF;
+    }
 
     if (dsf->data_size > dsf->audio_size) {
         int last_packet = pos == (dsf->data_end - st->codecpar->block_align);
