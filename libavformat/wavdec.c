@@ -597,14 +597,47 @@ break_loop:
         sample_count = 0;
     }
 
-    if (!sample_count || av_get_exact_bits_per_sample(st->codecpar->codec_id) > 0)
+#ifdef AMFFMPEG
+    /* Sanity check: if sample_count is so large that it implies < 1 bit per sample,
+     * the fact chunk is definitely bogus. */
+    if (data_size > 0 && sample_count > 0 && st->codecpar->channels > 0
+        && (data_size * 8) / (sample_count * st->codecpar->channels) == 0) {
+        av_log(s, AV_LOG_WARNING, "ignoring absurdly large sample_count %"PRId64"\n", sample_count);
+        sample_count = 0;
+    }
+#endif
+
+    if (!sample_count || av_get_exact_bits_per_sample(st->codecpar->codec_id) > 0) {
         if (   st->codecpar->channels
             && data_size
             && av_get_bits_per_sample(st->codecpar->codec_id)
-            && wav->data_end <= avio_size(pb))
+            && wav->data_end <= avio_size(pb)) {
+#ifdef AMFFMPEG
+            /* ADPCM_IMA_WAV has a 4-byte preamble per channel in each block,
+             * so the simple data_size*8/bps formula over-counts samples.
+             * Use block_align-based calculation consistent with
+             * get_audio_frame_duration() in libavcodec/utils.c */
+            if (st->codecpar->codec_id == AV_CODEC_ID_ADPCM_IMA_WAV
+                && st->codecpar->block_align > 4 * st->codecpar->channels
+                && st->codecpar->bits_per_coded_sample >= 2
+                && st->codecpar->bits_per_coded_sample <= 5) {
+                int64_t blocks = data_size / st->codecpar->block_align;
+                int64_t samples_per_block = 1 + (int64_t)(st->codecpar->block_align - 4 * st->codecpar->channels)
+                                            * 8 / (st->codecpar->bits_per_coded_sample * st->codecpar->channels);
+                sample_count = blocks * samples_per_block;
+                av_log(s, AV_LOG_DEBUG, "WAV adpcm calc: blocks=%"PRId64", samples_per_block=%"PRId64", new sample_count=%"PRId64"\n", blocks, samples_per_block, sample_count);
+            } else {
+                sample_count = (data_size << 3)
+                                      /
+                    (st->codecpar->channels * (uint64_t)av_get_bits_per_sample(st->codecpar->codec_id));
+            }
+#else
             sample_count = (data_size << 3)
-                                  /
+                                      /
                 (st->codecpar->channels * (uint64_t)av_get_bits_per_sample(st->codecpar->codec_id));
+#endif
+        }
+    }
 
     if (sample_count)
         st->duration = sample_count;
