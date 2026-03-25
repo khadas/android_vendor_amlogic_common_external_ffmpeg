@@ -3291,11 +3291,18 @@ static int matroska_read_header(AVFormatContext *s)
                 pkt->flags       |= AV_PKT_FLAG_KEY;
             } else {
                 st->codecpar->codec_type = AVMEDIA_TYPE_ATTACHMENT;
+#ifdef AMFFMPEG
+                av_log(matroska->ctx, AV_LOG_WARNING, "drop attachment: file=%s, mime=%s, size=%d (extradata disabled)\n",
+                    attachments[j].filename ? attachments[j].filename : "unknown",
+                    attachments[j].mime ? attachments[j].mime : "unknown",
+                    attachments[j].bin.size);
+#else
                 if (ff_alloc_extradata(st->codecpar, attachments[j].bin.size))
                     break;
                 memcpy(st->codecpar->extradata, attachments[j].bin.data,
                        attachments[j].bin.size);
 
+#endif
                 for (i = 0; mkv_mime_tags[i].id != AV_CODEC_ID_NONE; i++) {
                     if (av_strstart(attachments[j].mime, mkv_mime_tags[i].str, NULL)) {
                         st->codecpar->codec_id = mkv_mime_tags[i].id;
