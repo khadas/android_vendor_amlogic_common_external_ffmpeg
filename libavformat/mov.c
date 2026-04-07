@@ -4860,6 +4860,31 @@ static void fix_timescale(MOVContext *c, MOVStreamContext *sc)
     }
 }
 
+#ifdef AMFFMPEG
+static int is_pcm_codec(enum AVCodecID id) {
+    switch (id) {
+        case AV_CODEC_ID_PCM_S16LE:
+        case AV_CODEC_ID_PCM_S16BE:
+        case AV_CODEC_ID_PCM_S8:
+        case AV_CODEC_ID_PCM_S32LE:
+        case AV_CODEC_ID_PCM_S32BE:
+        case AV_CODEC_ID_PCM_S24LE:
+        case AV_CODEC_ID_PCM_S24BE:
+        case AV_CODEC_ID_PCM_F32BE:
+        case AV_CODEC_ID_PCM_F32LE:
+        case AV_CODEC_ID_PCM_F64BE:
+        case AV_CODEC_ID_PCM_F64LE:
+        case AV_CODEC_ID_PCM_S64LE:
+        case AV_CODEC_ID_PCM_S64BE:
+        case AV_CODEC_ID_PCM_F16LE:
+        case AV_CODEC_ID_PCM_F24LE:
+            return 1;
+        default:
+            return 0;
+    }
+}
+#endif
+
 #define MAX_AUDIO_SAMPLE_COUNT 5000000
 
 static int mov_read_trak(MOVContext *c, AVIOContext *pb, MOVAtom atom)
@@ -4906,7 +4931,7 @@ static int mov_read_trak(MOVContext *c, AVIOContext *pb, MOVAtom atom)
     }
 
 #ifdef AMFFMPEG
-    if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+    if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && !is_pcm_codec(st->codecpar->codec_id) &&
         sc->sample_count > MAX_AUDIO_SAMPLE_COUNT) {
         av_log(c->fc, AV_LOG_WARNING, "Ignore audio tracks with an excessively large sample count.");
         st->codecpar->codec_id = AV_CODEC_ID_NONE;
@@ -9107,7 +9132,7 @@ static AVIndexEntry *mov_find_next_sample(AVFormatContext *s, AVStream **st)
         AVStream *avst = s->streams[i];
 #ifdef AMFFMPEG
         if (avst->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
-            avst->nb_frames > MAX_AUDIO_SAMPLE_COUNT) {
+            avst->nb_frames > MAX_AUDIO_SAMPLE_COUNT && !is_pcm_codec(avst->codecpar->codec_id)) {
             continue;
         }
 #endif
