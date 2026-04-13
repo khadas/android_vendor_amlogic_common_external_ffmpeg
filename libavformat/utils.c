@@ -4685,6 +4685,43 @@ FF_ENABLE_DEPRECATION_WARNINGS
                 if (best_fps)
                     av_reduce(&st->avg_frame_rate.num, &st->avg_frame_rate.den,
                               best_fps, 12 * 1001, INT_MAX);
+#ifdef AMFFMPEG
+                // fix mpegvideo frame rate calculate error.
+                if (ic && ic->iformat && ic->iformat->name && !av_strcasecmp("mpegvideo", ic->iformat->name)) {
+                    int framerate_error = 0;
+                    double error = 0;
+                    double best_error = 0.01;
+                    double match_error = 0.03;
+                    const double std_framerate[] = {23.976, 24, 25, 29.970, 30, 59.940, 60, 120};
+                    for (j = 0; j < (sizeof(std_framerate) / sizeof(double)); j++) {
+                        error = fabs(av_q2d(st->avg_frame_rate) / std_framerate[j] - 1);
+                        if (error < match_error && error >= best_error) {
+                            framerate_error = 1;
+                        } else if (error < best_error) {
+                            framerate_error = 0;
+                            break;
+                        }
+                    }
+                    // if frame rate is incorrect use codec frame rate to replace it.
+                    if (framerate_error && avctx->framerate.num > 0 && avctx->framerate.den > 0) {
+                        // check codec frame rate.
+                        framerate_error = 0;
+                        for (j = 0; j < (sizeof(std_framerate) / sizeof(double)); j++) {
+                            error = fabs(av_q2d(avctx->framerate) / std_framerate[j] - 1);
+                            if (error < match_error && error >= best_error) {
+                                framerate_error = 1;
+                            } else if (error < best_error) {
+                                framerate_error = 0;
+                                break;
+                            }
+                        }
+                        if (!framerate_error) {
+                            st->avg_frame_rate.num = avctx->framerate.num;
+                            st->avg_frame_rate.den = avctx->framerate.den;
+                        }
+                    }
+                }
+#endif
             }
 
             if (!st->r_frame_rate.num) {
