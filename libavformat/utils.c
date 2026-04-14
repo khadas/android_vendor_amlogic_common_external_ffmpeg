@@ -2309,6 +2309,46 @@ int ff_find_last_ts(AVFormatContext *s, int stream_index, int64_t *ts, int64_t *
     if (ts_max == AV_NOPTS_VALUE)
         return -1;
 
+#ifdef AMFFMPEG
+    // If the distance between limit and pos_max is larger than 30 MB,
+    // use binary search to find the pos_max closest to last ts.
+    if (s->iformat && s->iformat->name && !strcmp(s->iformat->name, "mpegts") &&
+        (limit - pos_max > 30 * 1024 * 1024)) {
+        int64_t pos_min = pos_max;
+        int bisect_count = 0, max_bisect_count = 12;
+        int64_t pos_limit = limit;
+
+        av_log(s, AV_LOG_INFO, "ff_find_last_ts binary search pos_max=%"PRId64", pos_limit=%"PRId64"\n",
+            pos_max, pos_limit);
+        while (pos_min < pos_limit && bisect_count < max_bisect_count) {
+            int64_t mid = pos_min + ((pos_limit - pos_min) >> 1);
+            if (mid == pos_min) {
+                break;
+            }
+
+            int64_t tmp_pos = mid;
+            int64_t tmp_ts  = ff_read_timestamp(s, stream_index,
+                                                &tmp_pos, pos_limit, read_timestamp);
+
+            if (tmp_ts == AV_NOPTS_VALUE) {
+                pos_limit = mid;
+            } else {
+                ts_max  = tmp_ts;
+                pos_max = tmp_pos;
+                pos_min = tmp_pos;
+                if (tmp_pos >= filesize) {
+                    break;
+                }
+                // If the distance between pos_max and limit is less than 32KB, break
+                if (pos_limit - pos_max <= 32 * 1024) {
+                    break;
+                }
+            }
+            bisect_count++;
+        }
+    }
+#endif
+
     for (;;) {
         int64_t tmp_pos = pos_max + 1;
         int64_t tmp_ts  = ff_read_timestamp(s, stream_index,
