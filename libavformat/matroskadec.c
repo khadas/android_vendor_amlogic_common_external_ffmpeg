@@ -876,7 +876,13 @@ static int matroska_resync(MatroskaDemuxContext *matroska, int64_t last_pos)
     id = avio_rb32(pb);
 
     // try to find a toplevel element
+#ifdef AMFFMPEG
+    int64_t pos_before_resync = avio_tell(pb);
+    int64_t current_pos = pos_before_resync;
+    while (!avio_feof(pb) && (current_pos - pos_before_resync < 50 * 1024 * 1024)) {
+#else
     while (!avio_feof(pb)) {
+#endif
         if (id == MATROSKA_ID_INFO     || id == MATROSKA_ID_TRACKS      ||
             id == MATROSKA_ID_CUES     || id == MATROSKA_ID_TAGS        ||
             id == MATROSKA_ID_SEEKHEAD || id == MATROSKA_ID_ATTACHMENTS ||
@@ -891,6 +897,9 @@ static int matroska_resync(MatroskaDemuxContext *matroska, int64_t last_pos)
             return 0;
         }
         id = (id << 8) | avio_r8(pb);
+#ifdef AMFFMPEG
+        current_pos++;
+#endif
     }
 
     matroska->done = 1;
@@ -926,9 +935,6 @@ static int ebml_read_num(MatroskaDemuxContext *matroska, AVIOContext *pb,
             av_log(matroska->ctx, AV_LOG_ERROR,
                    "0x00 at pos %"PRId64" (0x%"PRIx64") invalid as first byte "
                    "of an EBML number\n", pos, pos);
-#ifdef AMFFMPEG
-            return AVERROR_EOF;
-#endif
         } else {
             av_log(matroska->ctx, AV_LOG_ERROR,
                    "Length %d indicated by an EBML number's first byte 0x%02x "
@@ -4082,9 +4088,6 @@ static int matroska_read_packet(AVFormatContext *s, AVPacket *pkt)
 {
     MatroskaDemuxContext *matroska = s->priv_data;
     int ret = 0;
-#ifdef AMFFMPEG
-    int parse_cluster_ret = 0;
-#endif
 
     if (matroska->resync_pos == -1) {
         // This can only happen if generic seeking has been used.
@@ -4094,16 +4097,7 @@ static int matroska_read_packet(AVFormatContext *s, AVPacket *pkt)
     while (matroska_deliver_packet(matroska, pkt)) {
         if (matroska->done)
             return (ret < 0) ? ret : AVERROR_EOF;
-#ifdef AMFFMPEG
-        parse_cluster_ret = matroska_parse_cluster(matroska);
-        if (parse_cluster_ret == AVERROR_EOF) {
-            av_log(matroska->ctx, AV_LOG_ERROR, "[%s:%d] parse cluster error, parse_cluster_ret:AVERROR_EOF\n",  __FUNCTION__, __LINE__);
-            return parse_cluster_ret;
-        }
-        if (parse_cluster_ret < 0 && !matroska->done)
-#else
         if (matroska_parse_cluster(matroska) < 0 && !matroska->done)
-#endif
             ret = matroska_resync(matroska, matroska->resync_pos);
     }
 
