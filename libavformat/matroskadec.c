@@ -3248,6 +3248,12 @@ static int matroska_read_header(AVFormatContext *s)
 
     attachments = attachments_list->elem;
     for (j = 0; j < attachments_list->nb_elem; j++) {
+#ifdef AMFFMPEG
+        if (!attachments) {
+            break;
+        }
+#endif
+
         if (!(attachments[j].filename && attachments[j].mime &&
               attachments[j].bin.data && attachments[j].bin.size > 0)) {
             av_log(matroska->ctx, AV_LOG_ERROR, "incomplete attachment\n");
@@ -3301,7 +3307,13 @@ static int matroska_read_header(AVFormatContext *s)
     }
 
     chapters = chapters_list->elem;
-    for (i = 0; i < chapters_list->nb_elem; i++)
+    for (i = 0; i < chapters_list->nb_elem; i++) {
+#ifdef AMFFMPEG
+        if (!chapters) {
+            break;
+        }
+#endif
+
         if (chapters[i].start != AV_NOPTS_VALUE && chapters[i].uid &&
             (max_start == 0 || chapters[i].start > max_start)) {
             chapters[i].chapter =
@@ -3311,6 +3323,7 @@ static int matroska_read_header(AVFormatContext *s)
                                    chapters[i].title);
             max_start = chapters[i].start;
         }
+    }
 
     matroska_add_index_entries(matroska);
 
