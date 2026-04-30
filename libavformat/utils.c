@@ -823,6 +823,20 @@ static int update_wrap_reference(AVFormatContext *s, AVStream *st, int stream_in
     return 1;
 }
 
+#ifdef AMFFMPEG
+static int av2_is_keyframe_fast(const uint8_t *buf, int size)
+{
+    if (!buf || size < 1)
+        return 0;
+
+    uint8_t b = buf[0];
+
+    int frame_type = (b >> 6) & 0x03;
+
+    return (frame_type == 0 || frame_type == 2 || frame_type == 3);
+}
+#endif
+
 int ff_read_packet(AVFormatContext *s, AVPacket *pkt)
 {
     int ret, i, err;
@@ -875,7 +889,17 @@ FF_ENABLE_DEPRECATION_WARNINGS
             }
             continue;
         }
+#ifdef AMFFMPEG
+        if (ret >= 0 && pkt->stream_index >= 0) {
+            AVStream *st = s->streams[pkt->stream_index];
 
+            if (st->codecpar->codec_id == AV_CODEC_ID_AV2) {
+                if (av2_is_keyframe_fast(pkt->data, pkt->size)) {
+                    pkt->flags |= AV_PKT_FLAG_KEY;
+                }
+            }
+        }
+#endif
         err = av_packet_make_refcounted(pkt);
         if (err < 0) {
             av_packet_unref(pkt);
