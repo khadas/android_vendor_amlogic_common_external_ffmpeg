@@ -1858,6 +1858,13 @@ static const AVCodecDescriptor codec_descriptors[] = {
         .long_name = NULL_IF_CONFIG_SMALL("Digital Pictures SGA Video"),
         .props     = AV_CODEC_PROP_LOSSY,
     },
+    {
+        .id        = AV_CODEC_ID_AV2,
+        .type      = AVMEDIA_TYPE_VIDEO,
+        .name      = "av2",
+        .long_name = NULL_IF_CONFIG_SMALL("Alliance for Open Media AV2"),
+        .props     = AV_CODEC_PROP_LOSSY,
+    },
 
     /* various PCM "codecs" */
     {

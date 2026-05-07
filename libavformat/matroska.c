@@ -79,6 +79,7 @@ const CodecTags ff_mkv_codec_tags[]={
 
     {"V_AV1"            , AV_CODEC_ID_AV1},
 #ifdef AMFFMPEG
+    {"V_AV2"            , AV_CODEC_ID_AV2},
     {"V_AVS2"           , AV_CODEC_ID_AVS2},
     {"V_AVS3"           , AV_CODEC_ID_AVS3},
 #endif
