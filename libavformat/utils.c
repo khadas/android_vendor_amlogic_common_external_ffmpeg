@@ -2323,6 +2323,15 @@ int ff_find_last_ts(AVFormatContext *s, int stream_index, int64_t *ts, int64_t *
     int64_t limit, ts_max;
     int64_t filesize = avio_size(s->pb);
     int64_t pos_max  = filesize - 1;
+
+    #ifdef AMFFMPEG
+    int invalidTsMax = 0;
+    int64_t lastTsMax = AV_NOPTS_VALUE;
+
+    if (s->last_valid_position > 0)
+        pos_max = s->last_valid_position;
+    #endif
+
     do {
         limit = pos_max;
         pos_max = FFMAX(0, (pos_max) - step);
@@ -2425,8 +2434,17 @@ int64_t ff_gen_search(AVFormatContext *s, int stream_index, int64_t target_ts,
     }
 
     if (ts_max == AV_NOPTS_VALUE) {
+
+        #ifdef AMFFMPEG
+        s->maxCorruptCount = 8;
+        #endif
+
         if ((ret = ff_find_last_ts(s, stream_index, &ts_max, &pos_max, read_timestamp)) < 0)
             return ret;
+        #ifdef AMFFMPEG
+        s->maxCorruptCount = 0;
+        #endif
+
         pos_limit = pos_max;
     }
 
@@ -2996,7 +3014,7 @@ static void estimate_timings_from_bit_rate(AVFormatContext *ic)
 
 #define DURATION_MAX_READ_SIZE 250000LL
 #ifdef AMFFMPEG
-#define DURATION_MAX_RETRY 8
+#define DURATION_MAX_RETRY 6  // Limit to 16MB for faster duration detection
 #define AV_BIGEST_PTS_VALUE 0x1FFFFFFFF
 #endif
 
@@ -3012,8 +3030,7 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
 #ifdef AMFFMPEG
     int64_t limit_position = 0;
     int64_t max_position = 0;
-    int retry_max = 0;
-    int64_t estimate_size = 0;
+    int64_t last_retry_offset = 0;
 #endif
     int retry = 0;
 
@@ -3043,38 +3060,34 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
     /* estimate the end time (duration) */
     /* XXX: may need to support wrapping */
     filesize = ic->pb ? avio_size(ic->pb) : 0;
-#ifdef AMFFMPEG
-    if (filesize > 1.5 * 1024 * 1024 * 1024) {
-        retry_max = 3;
-        estimate_size = 1024 * 1024;
-    }
-#endif
+
+    #ifdef AMFFMPEG
+    ic->maxCorruptCount = 8;
+    #endif
+
     do {
         is_end = found_duration;
+        offset = filesize - (DURATION_MAX_READ_SIZE << retry);
 #ifdef AMFFMPEG
-        if (estimate_size == 0) {
-            offset = filesize - (retry_max == 0 ? DURATION_MAX_READ_SIZE << retry : retry_max);
-        } else
+        last_retry_offset = offset;
 #endif
-        {
-            offset = filesize - (retry_max == 0 ? estimate_size << retry : retry_max);
-        }
         if (offset < 0)
             offset = 0;
 
         avio_seek(ic->pb, offset, SEEK_SET);
         read_size = 0;
         for (;;) {
-#ifdef AMFFMPEG
-            if (estimate_size != 0 && read_size >= (estimate_size << (FFMAX(retry - 1, 0))))
-                break;
-            else
-#endif
-            if (read_size >= DURATION_MAX_READ_SIZE << (FFMAX(retry - 1, 0)))
+            if (read_size >= DURATION_MAX_READ_SIZE)
                 break;
 
             do {
                 ret = ff_read_packet(ic, pkt);
+#ifdef AMFFMPEG
+                if (avio_tell(ic->pb) >= last_retry_offset) {
+                    av_log(ic, AV_LOG_ERROR, "reach old offset:%lld， last_retry_offset：%lld\n", avio_tell(ic->pb), last_retry_offset);
+                    break;
+                }
+#endif
             } while (ret == AVERROR(EAGAIN));
             if (ret != 0)
                 break;
@@ -3159,9 +3172,10 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
     /*If not find pts at end of the file, We will look for the last pts from start to end*/
     if (!found_duration) {
         int found_pes_header = 0;
+        int max_binary_search_iterations = 10;  // Limit iterations to prevent slow duration detection
         limit_position = 0;
-        max_position = filesize;
-        offset = filesize;
+        max_position = last_retry_offset;
+        offset = last_retry_offset;
         /*Look for the last pes header*/
         do {
             if (!found_pes_header) {
@@ -3176,6 +3190,10 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
 
             if (FFABS(limit_position - max_position) < 188)
                 break;
+            if (max_binary_search_iterations-- <= 0) {
+                av_log(ic, AV_LOG_WARNING, "Binary search max iterations reached, using approximate position\n");
+                break;
+            }
 
             avio_seek(ic->pb, offset, SEEK_SET);
             ret = ic->iformat->read_packet(ic, pkt);
@@ -3235,6 +3253,7 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
 
                     st->internal->info->last_duration = duration;
                 }
+
                 // Record the actual and valid filesize
                 char *validFileSize = av_malloc(64);
                 if (validFileSize) {
@@ -3242,6 +3261,9 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
                     if (av_dict_set(&ic->metadata, "validFileSize", validFileSize, AV_DICT_DONT_STRDUP_VAL) < 0)
                         av_free(validFileSize);
                 }
+                ic->last_valid_position = pkt->pos;
+                av_log(ic, AV_LOG_TRACE, "%s last_valid_position:%lld\n", __FUNCTION__, ic->last_valid_position);
+
                 av_packet_unref(pkt);
                 break;
             }
@@ -3264,6 +3286,9 @@ skip_duration_calc:
         for (j = 0; j < MAX_REORDER_DELAY + 1; j++)
             st->internal->pts_buffer[j] = AV_NOPTS_VALUE;
     }
+    #ifdef AMFFMPEG
+    ic->maxCorruptCount = 0;
+    #endif
 }
 
 /* 1:1 map to AVDurationEstimationMethod */
