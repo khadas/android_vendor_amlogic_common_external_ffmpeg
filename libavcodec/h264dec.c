@@ -277,7 +277,7 @@ int ff_h264_slice_context_init(H264Context *h, H264SliceContext *sl)
 
 static int h264_init_context(AVCodecContext *avctx, H264Context *h)
 {
-    int i;
+    int i, ret = 0;
 
     h->avctx                 = avctx;
     h->cur_chroma_format_idc = -1;
@@ -309,22 +309,37 @@ static int h264_init_context(AVCodecContext *avctx, H264Context *h)
 
     for (i = 0; i < H264_MAX_PICTURE_COUNT; i++) {
         h->DPB[i].f = av_frame_alloc();
-        if (!h->DPB[i].f)
-            return AVERROR(ENOMEM);
+        if (!h->DPB[i].f) {
+            ret = AVERROR(ENOMEM);
+            goto fail;
+        }
     }
 
     h->cur_pic.f = av_frame_alloc();
-    if (!h->cur_pic.f)
-        return AVERROR(ENOMEM);
+    if (!h->cur_pic.f) {
+        ret = AVERROR(ENOMEM);
+        goto fail;
+    }
 
     h->last_pic_for_ec.f = av_frame_alloc();
-    if (!h->last_pic_for_ec.f)
-        return AVERROR(ENOMEM);
+    if (!h->last_pic_for_ec.f) {
+        ret = AVERROR(ENOMEM);
+        goto fail;
+    }
 
     for (i = 0; i < h->nb_slice_ctx; i++)
         h->slice_ctx[i].h264 = h;
 
     return 0;
+
+fail:
+    for (i = 0; i < H264_MAX_PICTURE_COUNT; i++)
+        av_frame_free(&h->DPB[i].f);
+    av_frame_free(&h->cur_pic.f);
+    av_frame_free(&h->last_pic_for_ec.f);
+    av_freep(&h->slice_ctx);
+    h->nb_slice_ctx = 0;
+    return ret;
 }
 
 static av_cold int h264_decode_end(AVCodecContext *avctx)

@@ -3236,9 +3236,12 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
                     st->internal->info->last_duration = duration;
                 }
                 // Record the actual and valid filesize
-                char validFileSize[64];
-                snprintf(validFileSize, sizeof(validFileSize), "%lld", offset);
-                av_dict_set(&ic->metadata, "validFileSize", validFileSize, 0);
+                char *validFileSize = av_malloc(64);
+                if (validFileSize) {
+                    snprintf(validFileSize, 64, "%lld", offset);
+                    if (av_dict_set(&ic->metadata, "validFileSize", validFileSize, AV_DICT_DONT_STRDUP_VAL) < 0)
+                        av_free(validFileSize);
+                }
                 av_packet_unref(pkt);
                 break;
             }
