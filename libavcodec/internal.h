@@ -217,6 +217,9 @@ typedef struct AVCodecInternal {
     int initial_sample_rate;
     int initial_channels;
     uint64_t initial_channel_layout;
+#ifdef AMFFMPEG
+    int64_t is_annexb;
+#endif
 } AVCodecInternal;
 
 struct AVCodecDefault {

@@ -1498,7 +1498,12 @@ static int parse_packet(AVFormatContext *s, AVPacket *pkt,
         len = av_parser_parse2(st->parser, st->internal->avctx,
                                &out_pkt->data, &out_pkt->size, data, size,
                                pkt->pts, pkt->dts, pkt->pos);
-
+#ifdef AMFFMPEG
+        if (st->internal->avctx->codec_id == AV_CODEC_ID_H264) {
+            if (st->internal->avctx->internal && st->internal->avctx->internal->is_annexb == 1)
+                av_dict_set_int(&st->metadata, "is_annexb", 1, 0);
+        }
+#endif
         pkt->pts = pkt->dts = AV_NOPTS_VALUE;
         pkt->pos = -1;
         /* increment read pointer */

@@ -597,11 +597,30 @@ static int h264_parse(AVCodecParserContext *s,
 
     if (!p->got_first) {
         p->got_first = 1;
+#ifdef AMFFMPEG
+        int64_t is_annexb = 0;
+        if (avctx->extradata_size) {
+            if (buf_size >= 4) {
+                if (buf[0] == 0 && buf[1] == 0 && buf[2] == 0 && buf[3] == 1) {
+                    is_annexb = 1;
+                    if (avctx->internal) {
+                        avctx->internal->is_annexb = is_annexb;
+                    }
+                }
+            }
+
+            ff_h264_decode_extradata(avctx->extradata, avctx->extradata_size,
+                                     &p->ps, &p->is_avc, &p->nal_length_size,
+                                     avctx->err_recognition, avctx);
+            if (is_annexb == 1) p->is_avc = 0;
+        }
+#else
         if (avctx->extradata_size) {
             ff_h264_decode_extradata(avctx->extradata, avctx->extradata_size,
                                      &p->ps, &p->is_avc, &p->nal_length_size,
                                      avctx->err_recognition, avctx);
         }
+#endif
     }
 
     if (s->flags & PARSER_FLAG_COMPLETE_FRAMES) {
