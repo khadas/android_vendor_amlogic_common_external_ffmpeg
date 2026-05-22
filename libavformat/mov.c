@@ -3168,6 +3168,33 @@ int ff_mov_read_stsd_entries(MOVContext *c, AVIOContext *pb, int entries)
     return 0;
 }
 
+#ifdef AMFFMPEG
+#define MAX_AUDIO_SAMPLE_COUNT 5000000
+
+static int is_pcm_codec(enum AVCodecID id) {
+    switch (id) {
+        case AV_CODEC_ID_PCM_S16LE:
+        case AV_CODEC_ID_PCM_S16BE:
+        case AV_CODEC_ID_PCM_S8:
+        case AV_CODEC_ID_PCM_S32LE:
+        case AV_CODEC_ID_PCM_S32BE:
+        case AV_CODEC_ID_PCM_S24LE:
+        case AV_CODEC_ID_PCM_S24BE:
+        case AV_CODEC_ID_PCM_F32BE:
+        case AV_CODEC_ID_PCM_F32LE:
+        case AV_CODEC_ID_PCM_F64BE:
+        case AV_CODEC_ID_PCM_F64LE:
+        case AV_CODEC_ID_PCM_S64LE:
+        case AV_CODEC_ID_PCM_S64BE:
+        case AV_CODEC_ID_PCM_F16LE:
+        case AV_CODEC_ID_PCM_F24LE:
+            return 1;
+        default:
+            return 0;
+    }
+}
+#endif
+
 static int mov_read_stsd(MOVContext *c, AVIOContext *pb, MOVAtom atom)
 {
     AVStream *st;
@@ -3451,6 +3478,14 @@ static int mov_read_stsz(MOVContext *c, AVIOContext *pb, MOVAtom atom)
     sc->sample_count = entries;
     if (sample_size)
         return 0;
+
+#ifdef AMFFMPEG
+    if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && !is_pcm_codec(st->codecpar->codec_id) &&
+        sc->sample_count > MAX_AUDIO_SAMPLE_COUNT) {
+        av_log(c->fc, AV_LOG_WARNING, "Ignore audio stream %d with large sample count", st->index);
+        return 0;
+    }
+#endif
 
     if (field_size != 4 && field_size != 8 && field_size != 16 && field_size != 32) {
         av_log(c->fc, AV_LOG_ERROR, "Invalid sample field size %u\n", field_size);
@@ -4859,33 +4894,6 @@ static void fix_timescale(MOVContext *c, MOVStreamContext *sc)
             sc->time_scale = 1;
     }
 }
-
-#ifdef AMFFMPEG
-static int is_pcm_codec(enum AVCodecID id) {
-    switch (id) {
-        case AV_CODEC_ID_PCM_S16LE:
-        case AV_CODEC_ID_PCM_S16BE:
-        case AV_CODEC_ID_PCM_S8:
-        case AV_CODEC_ID_PCM_S32LE:
-        case AV_CODEC_ID_PCM_S32BE:
-        case AV_CODEC_ID_PCM_S24LE:
-        case AV_CODEC_ID_PCM_S24BE:
-        case AV_CODEC_ID_PCM_F32BE:
-        case AV_CODEC_ID_PCM_F32LE:
-        case AV_CODEC_ID_PCM_F64BE:
-        case AV_CODEC_ID_PCM_F64LE:
-        case AV_CODEC_ID_PCM_S64LE:
-        case AV_CODEC_ID_PCM_S64BE:
-        case AV_CODEC_ID_PCM_F16LE:
-        case AV_CODEC_ID_PCM_F24LE:
-            return 1;
-        default:
-            return 0;
-    }
-}
-#endif
-
-#define MAX_AUDIO_SAMPLE_COUNT 5000000
 
 static int mov_read_trak(MOVContext *c, AVIOContext *pb, MOVAtom atom)
 {
