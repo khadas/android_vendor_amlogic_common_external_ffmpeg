@@ -3435,6 +3435,14 @@ static int mov_read_stss(MOVContext *c, AVIOContext *pb, MOVAtom atom)
     if (st->index == AVMEDIA_TYPE_VIDEO)
         c->keyframe_count = i;
 
+#ifdef AMFFMPEG
+    if (sc->keyframe_count == 1 &&
+        st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+        av_log(c->fc,AV_LOG_ERROR,"Seeking disabled: only one keyframe detected in the video stream.");
+        c->can_seek = 0;
+    }
+#endif
+
     if (pb->eof_reached) {
         av_log(c->fc, AV_LOG_WARNING, "reached eof, corrupted STSS atom\n");
         return AVERROR_EOF;
@@ -9634,6 +9642,9 @@ static const AVOption mov_options[] = {
     { "enable_drefs", "Enable external track support.", OFFSET(enable_drefs), AV_OPT_TYPE_BOOL,
         {.i64 = 0}, 0, 1, FLAGS },
     { "keyframe_count", "keyframe_count.", OFFSET(keyframe_count), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 1, AV_OPT_FLAG_DECODING_PARAM },
+#ifdef AMFFMPEG
+    { "can_seek", "can_seek.", OFFSET(can_seek), AV_OPT_TYPE_INT64, {.i64 = 1}, 0, 1, AV_OPT_FLAG_DECODING_PARAM },
+#endif
     { NULL },
 };
 

@@ -309,6 +309,9 @@ typedef struct MOVContext {
 #ifdef AMFFMPEG
     MOVPsshInfo *pssh_info;
     unsigned pssh_count;
+    /* 1 - can seek */
+    /* 0 - can't seek */
+    int64_t can_seek;
     int found_audio_presentation;
     int pts_only;
     int have_ctts;
