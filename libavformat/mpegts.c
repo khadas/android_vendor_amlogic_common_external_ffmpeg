@@ -857,6 +857,8 @@ static const StreamType ISO_types[] = {
 #ifdef AMFFMPEG
     { 0xd2, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_CAVS2      },
     { 0xd5, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_AVS3_AUDIO }, /* AVS3 3D Audio Stream Type */
+    { 0x80, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_DRA },
+    { 0x90, AVMEDIA_TYPE_AUDIO, AV_CODEC_ID_DRA },
 #endif
     { 0xd1, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_DIRAC      },
     { 0xd4, AVMEDIA_TYPE_VIDEO, AV_CODEC_ID_AVS3       },

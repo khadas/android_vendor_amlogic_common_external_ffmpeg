@@ -3449,6 +3449,12 @@ static const AVCodecDescriptor codec_descriptors[] = {
         .long_name = NULL_IF_CONFIG_SMALL("AVS3-P3 3D Audio/Audio Vivid bitstream"),
         .props     = AV_CODEC_PROP_LOSSY | AV_CODEC_PROP_LOSSLESS,
     },
+    {
+    .id        = AV_CODEC_ID_DRA,
+    .type      = AVMEDIA_TYPE_AUDIO,
+    .name      = "dra",
+    .long_name = NULL_IF_CONFIG_SMALL("DRA Audio"),
+    },
 #endif
 };
 

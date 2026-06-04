@@ -13,6 +13,7 @@ static const AVCodecParser * const parser_list[] = {
 #ifdef AMFFMPEG
     &ff_dca_parser,
     &ff_cavs2video_parser,
+    &ff_dra_parser,
 #endif
     &ff_dirac_parser,
     &ff_dnxhd_parser,
