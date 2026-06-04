@@ -199,6 +199,7 @@ struct MpegTSContext {
     uint32_t ca_descriptor_size;
     uint32_t ca_descriptor_capacity;
     int unsupport_ca;
+    int max_corrupt_count;
 #endif
 };
 
@@ -232,8 +233,8 @@ static const AVOption options[] = {
      0, 0, AV_OPT_FLAG_EXPORT},
     {"ca_descriptor_list", "ca_descriptor list pointer", offsetof(MpegTSContext, ca_descriptor_list), AV_OPT_TYPE_BINARY, 0, 0, AV_OPT_FLAG_EXPORT},
     {"ca_descriptor_size", "ca_descriptor byte size", offsetof(MpegTSContext, ca_descriptor_size), AV_OPT_TYPE_INT,  {.i64 = 0}, 0, 0xffff, AV_OPT_FLAG_EXPORT},
-    {"unsupport_ca", "ca_descriptor unsupport_ca", offsetof(MpegTSContext, unsupport_ca), AV_OPT_TYPE_BOOL,
-     {.i64 = 0}, 0, 1, 0 },
+    {"unsupport_ca", "ca_descriptor unsupport_ca", offsetof(MpegTSContext, unsupport_ca), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, 0 },
+    {"max_corrupt_count", "max corrupt count", offsetof(MpegTSContext, max_corrupt_count), AV_OPT_TYPE_INT,  {.i64 = 0}, 0, 0xffff, AV_OPT_FLAG_EXPORT},
 #endif
     { NULL },
 };
@@ -3662,9 +3663,9 @@ static int handle_packets(MpegTSContext *ts, int64_t nb_packets)
     uint8_t packet[TS_PACKET_SIZE + AV_INPUT_BUFFER_PADDING_SIZE];
     const uint8_t *data;
     int64_t packet_num;
-    #ifdef AMFFMPEG
+#ifdef AMFFMPEG
     int corruptCount = 0;
-    #endif
+#endif
 
     int ret = 0;
 
@@ -3709,10 +3710,10 @@ static int handle_packets(MpegTSContext *ts, int64_t nb_packets)
         ret = handle_packet_ex(ts, data, avio_tell(s->pb), &corruptFlag);
         finished_reading_packet(s, ts->raw_packet_size);
 
-       if (corruptFlag) {
+        if (corruptFlag) {
             corruptCount++;
-            if (ts->stream->maxCorruptCount > 0 && corruptCount >= ts->stream->maxCorruptCount) {
-                av_log(ts->stream, AV_LOG_ERROR, "handle_packets maxCorruptCount:%d corruptCount:%d exit", ts->stream->maxCorruptCount, corruptCount);
+            if (ts->max_corrupt_count > 0 && corruptCount >= ts->max_corrupt_count) {
+                av_log(ts->stream, AV_LOG_ERROR, "handle_packets maxCorruptCount:%d corruptCount:%d exit", ts->max_corrupt_count, corruptCount);
                 ret = -1;
                 break;
             }

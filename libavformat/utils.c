@@ -2324,14 +2324,6 @@ int ff_find_last_ts(AVFormatContext *s, int stream_index, int64_t *ts, int64_t *
     int64_t filesize = avio_size(s->pb);
     int64_t pos_max  = filesize - 1;
 
-    #ifdef AMFFMPEG
-    int invalidTsMax = 0;
-    int64_t lastTsMax = AV_NOPTS_VALUE;
-
-    if (s->last_valid_position > 0)
-        pos_max = s->last_valid_position;
-    #endif
-
     do {
         limit = pos_max;
         pos_max = FFMAX(0, (pos_max) - step);
@@ -2435,15 +2427,16 @@ int64_t ff_gen_search(AVFormatContext *s, int stream_index, int64_t target_ts,
 
     if (ts_max == AV_NOPTS_VALUE) {
 
-        #ifdef AMFFMPEG
-        s->maxCorruptCount = 8;
-        #endif
+#ifdef AMFFMPEG
+        av_opt_set(s, "max_corrupt_count", "8", AV_OPT_SEARCH_CHILDREN);
+#endif
 
         if ((ret = ff_find_last_ts(s, stream_index, &ts_max, &pos_max, read_timestamp)) < 0)
             return ret;
-        #ifdef AMFFMPEG
-        s->maxCorruptCount = 0;
-        #endif
+
+#ifdef AMFFMPEG
+        av_opt_set(s, "max_corrupt_count", "0", AV_OPT_SEARCH_CHILDREN);
+#endif
 
         pos_limit = pos_max;
     }
@@ -3061,9 +3054,9 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
     /* XXX: may need to support wrapping */
     filesize = ic->pb ? avio_size(ic->pb) : 0;
 
-    #ifdef AMFFMPEG
-    ic->maxCorruptCount = 8;
-    #endif
+#ifdef AMFFMPEG
+    av_opt_set(ic, "max_corrupt_count", "3", AV_OPT_SEARCH_CHILDREN);
+#endif
 
     do {
         is_end = found_duration;
@@ -3261,9 +3254,7 @@ static void estimate_timings_from_pts(AVFormatContext *ic, int64_t old_offset)
                     if (av_dict_set(&ic->metadata, "validFileSize", validFileSize, AV_DICT_DONT_STRDUP_VAL) < 0)
                         av_free(validFileSize);
                 }
-                ic->last_valid_position = pkt->pos;
-                av_log(ic, AV_LOG_TRACE, "%s last_valid_position:%lld\n", __FUNCTION__, ic->last_valid_position);
-
+                av_log(ic, AV_LOG_DEBUG, "[%s] validFileSize:%"PRId64", filesize:%"PRId64"\n", __FUNCTION__, validFileSize, filesize);
                 av_packet_unref(pkt);
                 break;
             }
@@ -3287,7 +3278,7 @@ skip_duration_calc:
             st->internal->pts_buffer[j] = AV_NOPTS_VALUE;
     }
     #ifdef AMFFMPEG
-    ic->maxCorruptCount = 0;
+    av_opt_set(ic, "max_corrupt_count", "0", AV_OPT_SEARCH_CHILDREN);
     #endif
 }
 

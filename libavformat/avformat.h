@@ -1558,21 +1558,7 @@ typedef struct AVFormatContext {
      *   events it has handled in av_[interleaved]_write_frame().
      */
     int event_flags;
-#ifdef AMFFMPEG
-     /**
-     * the corrupt packet Max count in handle_packets of mpegts.
-     * current set only in estimate_timings_from_pts() and seek
-     * for special file
-     */
-    int maxCorruptCount;
-    /**
-    * save last valid position in estimate_timings_from_pts()
-    * to save time when ff_find_last_ts
-    * for special file
-    */
-    int64_t last_valid_position;
 
-#endif
 /**
  * - demuxing: the demuxer read new metadata from the file and updated
  *   AVFormatContext.metadata accordingly
