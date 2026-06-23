@@ -3145,7 +3145,17 @@ static int matroska_can_seek(AVFormatContext *s) {
         av_log(NULL,AV_LOG_ERROR,"unsupported seek funftion. index.nb_elem:%d, seekhead.nb_elem:%d",matroska->index.nb_elem, matroska->seekhead.nb_elem);
         return 0;
     }
-
+#ifdef __ANDROID__
+    if (property_get_int32("vendor.media.no_cues.no_support_seek", 0) && matroska->index.nb_elem == 0 &&
+            matroska->cues_parsing_deferred == 1) {
+        matroska->cues_parsing_deferred = 0;
+        matroska_parse_cues(matroska);
+        if (matroska->index.nb_elem == 0) {
+            av_log(NULL,AV_LOG_ERROR,"unsupported seek function. no cues");
+            return 0;
+        }
+    }
+#endif
     //cues entries num < 2 means unsupported seek funftion
     if (matroska->index.nb_elem < 2) {
         if (matroska->ctx->pb->seekable == 1 && matroska->index.nb_elem == 0) {
