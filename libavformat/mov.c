@@ -7722,66 +7722,52 @@ static void mov_get_dolby_vision_playback_mode(MOVContext *c, AVStream *st) {
             /*Reject playback*/
             st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_ERROR;
         }
-    } else if (st->codecpar->codec_tag == MKTAG('a','v','0','1') || st->codecpar->codec_tag == MKTAG('a','v','1','c')) {
+    } else if (st->codecpar->codec_tag == MKTAG('a','v','0','1')) {
         /* AOM has defined a method using ISOBMFF for AV1, so Profile 10 and */
         /* potential future AV1 profiles are supported with ISOBMFF bitstreams */
-        if (c->metadata_type == AV1_METADATA_TYPE_ITUT_T35
-        && c->metadata_specific_parameters == 0xB5003B) {
-            /* 0xB5003B distinguishes Dolby from other metadata providers */
-            if (st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVVC
-                || st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVWC) {
-                /* ISOBMF v2.0 or later spec – designed to support Dolby Vision */
-                /* Profiles ≥ 8 */
-                if (st->codec->dolby_vision_profile == 10) {
-                    /* Dolby Vision Profiles /Levels v2.0 specification, or later */
-                    /*Playback Dolby Vision*/
-                }
-                else { /* Unrecognized Dolby Vision AV1 profile, i.e. some future */
-                    /* compatible Dolby Vision AV1 profile */
-                    /*Playback AV1 bitstream using base-layer, and base layer’s AV1 parameters.*/
-                    st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_UNKNOWN;
-                }
+        /* 0xB5003B distinguishes Dolby from other metadata providers */
+        if (st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVVC
+            || st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVWC) {
+            /* ISOBMF v2.0 or later spec – designed to support Dolby Vision */
+            /* Profiles ≥ 8 */
+            if (st->codec->dolby_vision_profile == 10) {
+                /* Dolby Vision Profiles /Levels v2.0 specification, or later */
+                /*Playback Dolby Vision*/
             }
-            else { /* Malformed Dolby Vision stream with wrong type of */
-                /* Configuration Box, e.g. ‘dvcC’ */
-                /* Signaled as Dolby Vision compatible SDR or HDR bitstream */
-                /* Base-layer is standards’ based and playable */
-                /*Playback AV1 bitstream using base-layer, and base layer’s AV1 parameters*/
+            else { /* Unrecognized Dolby Vision AV1 profile, i.e. some future */
+                /* compatible Dolby Vision AV1 profile */
+                /*Playback AV1 bitstream using base-layer, and base layer’s AV1 parameters.*/
                 st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_UNKNOWN;
             }
         }
-        else {/* Vision AV1 bitstream other than Dolby Vision
-            Playback Vision AV1 bitstream other than Dolby Vision, and, if present,
-            base layer’s AV1 parameters */
+        else { /* Malformed Dolby Vision stream with wrong type of */
+            /* Configuration Box, e.g. ‘dvcC’ */
+            /* Signaled as Dolby Vision compatible SDR or HDR bitstream */
+            /* Base-layer is standards’ based and playable */
+            /* Or Dolby Vision Configuration Box NOT present */
+            /*Playback AV1 bitstream using base-layer, and base layer’s AV1 parameters*/
             st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_UNKNOWN;
         }
     } else if (st->codecpar->codec_tag == MKTAG('d','a','v','1') || st->codecpar->codec_tag == MKTAG('a','v','1','c')) {
-        if (c->metadata_type == AV1_METADATA_TYPE_ITUT_T35
-        && c->metadata_specific_parameters == 0xB5003B) {
-            if (st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVVC
-                || st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVWC) {
-                /* ISOBMF v2.0 or later spec – designed to support Dolby Vision */
-                /* Profiles ≥ 8 */
-                if (st->codec->dolby_vision_profile == 10) {
-                    /* Dolby Vision Profiles /Levels v2.0 specification, or later */
-                    /*Playback Dolby Vision*/
-                }
-                else {
-                    /* Unrecognized Dolby Vision AV1 profile, potential future */
-                    /* non-compatible AV1 profile */
-                    /*Reject playback*/
-                    st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_ERROR;
-                }
+        if (st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVVC
+            || st->codec->has_dolby_vision_config_box == AV_DV_BOX_TYPE_DVWC) {
+            /* ISOBMF v2.0 or later spec – designed to support Dolby Vision */
+            /* Profiles ≥ 8 */
+            if (st->codec->dolby_vision_profile == 10) {
+                /* Dolby Vision Profiles /Levels v2.0 specification, or later */
+                /*Playback Dolby Vision*/
             }
             else {
-                /* Malformed stream with wrong type of Configuration Box, e.g. ‘dvcC’ */
+                /* Unrecognized Dolby Vision AV1 profile, potential future */
+                /* non-compatible AV1 profile */
                 /*Reject playback*/
                 st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_ERROR;
             }
         }
         else {
-            /* Malformed stream with Dolby Vision non-compatible AV1 Sample */
-            /* Entry combined with T35 terminal provider code other than Dolby Vision */
+            /* Malformed stream with wrong type of Configuration Box, e.g. ‘dvcC’ */
+            /* or Dolby Vision non-compatible AV1 Sample Entry and no Dolby Vision */
+            /* Config Box */
             /*Reject playback*/
             st->codec->has_dolby_vision_config_box = AV_DV_BOX_TYPE_ERROR;
         }
