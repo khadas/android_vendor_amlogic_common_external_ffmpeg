@@ -1144,19 +1144,17 @@ static int rm_read_seek(AVFormatContext *s, int stream_index,
     int i, index;
     int64_t pos_min = INT64_MAX;
     AVIndexEntry *e;
-    if (pts == 0) {
-        /* Find the min pos of stream from all streams when seek to 0,
-         * ensure the video and audio packet can read from begin. */
-        for (i = 0; i < s->nb_streams; i++) {
-            AVStream *st = s->streams[i];
-            index = ff_index_search_timestamp(st->index_entries, st->nb_index_entries,
-                                          pts, AVSEEK_FLAG_ANY);
-            if (index >= 0 && index < st->nb_index_entries) {
-                e = &st->index_entries[index];
-                if (e->pos < pos_min && e->pos > 0) {
-                    pos_min = e->pos;
-                    stream_index = i;
-                }
+
+    /* ensure the video and audio packet can read from begin. */
+    for (i = 0; i < s->nb_streams; i++) {
+        AVStream *st = s->streams[i];
+        index = ff_index_search_timestamp(st->index_entries, st->nb_index_entries,
+                                        pts, AVSEEK_FLAG_ANY);
+        if (index >= 0 && index < st->nb_index_entries) {
+            e = &st->index_entries[index];
+            if (e->pos < pos_min && e->pos > 0) {
+                pos_min = e->pos;
+                stream_index = i;
             }
         }
     }
