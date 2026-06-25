@@ -2414,6 +2414,7 @@ int64_t ff_gen_search(AVFormatContext *s, int stream_index, int64_t target_ts,
 #ifdef AMFFMPEG
     int64_t pos_max_found = 0, pos_min_found = 0;
     int64_t search_pos_limit = INT64_MAX;
+    int nopts_retry_cnt = 0;
 #endif
 
     av_log(s, AV_LOG_TRACE, "gen_seek: %d %s\n", stream_index, av_ts2str(target_ts));
@@ -2511,6 +2512,25 @@ int64_t ff_gen_search(AVFormatContext *s, int stream_index, int64_t target_ts,
                 *ts_ret = ts_max;
                 av_log(s, AV_LOG_TRACE, "%s return last pos_max\n", __FUNCTION__);
                 return pos_max;
+            }
+            /*
+             * optimization for MPEG-TS format:
+             * In high-bitrate or non-standard TS files, the byte position calculated via
+             * interpolation might land within a data payload section missing PES headers
+             * (and thus no timestamps), causing read_timestamp() to return AV_NOPTS_VALUE.
+             */
+            if (!strcmp(s->iformat->name, "mpegts")) {
+                if (pos > pos_min && pos <= pos_limit && (nopts_retry_cnt  < 5)) {
+                    nopts_retry_cnt++;
+                    av_log(s, AV_LOG_ERROR, "%s: NOPTS, narrowing range and %d retrying...\n", __FUNCTION__, nopts_retry_cnt);
+                    if (flags & AVSEEK_FLAG_BACKWARD) {
+                        pos_limit = (pos > pos_min) ? pos - 1 : pos_min;
+                    } else {
+                        pos_min = (pos < pos_limit) ? pos + 1 : pos_limit;
+                    }
+                    no_change++;
+                    continue;
+                }
             }
 #endif
             av_log(s, AV_LOG_ERROR, "read_timestamp() failed in the middle\n");
