@@ -3323,6 +3323,269 @@ skip_duration_calc:
     #endif
 }
 
+#ifdef AMFFMPEG
+#define DURATION_MAX_RETRY 8
+/* only usable for wma streams */
+static void estimate_timings_from_pts_for_wma(AVFormatContext *ic, int64_t old_offset)
+{
+    AVPacket *pkt = ic->internal->pkt;
+    AVStream *st;
+    int num, den, read_size, i, ret;
+    int found_duration = 0;
+    int is_end;
+    int64_t filesize, offset, duration;
+    int64_t limit_position = 0;
+    int64_t max_position = 0;
+    int retry = 0;
+
+    /* flush packet queue */
+    flush_packet_queue(ic);
+
+    for (i = 0; i < ic->nb_streams; i++) {
+        st = ic->streams[i];
+        if (st->start_time == AV_NOPTS_VALUE &&
+            st->first_dts == AV_NOPTS_VALUE &&
+            st->codecpar->codec_type != AVMEDIA_TYPE_UNKNOWN)
+            av_log(ic, AV_LOG_WARNING,
+                   "start time for stream %d is not set in estimate_timings_from_pts\n", i);
+
+        if (st->parser) {
+            av_parser_close(st->parser);
+            st->parser = NULL;
+        }
+    }
+
+    if (ic->skip_estimate_duration_from_pts) {
+        av_log(ic, AV_LOG_INFO, "Skipping duration calculation in estimate_timings_from_pts\n");
+        goto skip_duration_calc;
+    }
+
+    av_opt_set(ic, "skip_changes", "1", AV_OPT_SEARCH_CHILDREN);
+    /* estimate the end time (duration) */
+    /* XXX: may need to support wrapping */
+    filesize = ic->pb ? avio_size(ic->pb) : 0;
+    do {
+        is_end = found_duration;
+        offset = filesize - (DURATION_MAX_READ_SIZE << retry);
+        if (offset < 0)
+            offset = 0;
+
+        avio_seek(ic->pb, offset, SEEK_SET);
+        read_size = 0;
+        for (;;) {
+            if (read_size >= DURATION_MAX_READ_SIZE << (FFMAX(retry - 1, 0)))
+                break;
+
+            do {
+                ret = ff_read_packet(ic, pkt);
+            } while (ret == AVERROR(EAGAIN));
+            if (ret != 0)
+                break;
+            read_size += pkt->size;
+            if (pkt->stream_index < 0 || pkt->stream_index >= ic->nb_streams) {
+                av_log(ic, AV_LOG_ERROR, "Invalid stream index %d, nb_streams=%d\n", pkt->stream_index, ic->nb_streams);
+                av_packet_unref(pkt);
+                continue;
+            }
+            st         = ic->streams[pkt->stream_index];
+            int64_t last_duration = st->internal->info ? st->internal->info->last_duration : AV_NOPTS_VALUE;
+
+            if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+                pkt->pts == AV_NOPTS_VALUE && pkt->dts != AV_NOPTS_VALUE) {
+                pkt->pts = pkt->dts;
+            }
+
+            if ((!strcmp(ic->iformat->name, "mpegts") || !strcmp(ic->iformat->name, "asf")) &&
+                (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO || st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) &&
+                (pkt->pts != AV_NOPTS_VALUE ||
+                pkt->dts != AV_NOPTS_VALUE)) {
+                ff_reduce_index(ic, st->index);
+                av_add_index_entry(st, pkt->pos, ((pkt->pts == AV_NOPTS_VALUE) ? pkt->dts : pkt->pts),
+                                   0, 0, AVINDEX_KEYFRAME);
+            }
+            if (pkt->pts != AV_NOPTS_VALUE &&
+                pkt->pts <= AV_BIGEST_PTS_VALUE &&
+                (st->start_time != AV_NOPTS_VALUE ||
+                 st->first_dts  != AV_NOPTS_VALUE)) {
+                if (pkt->duration == 0) {
+                    ff_compute_frame_duration(ic, &num, &den, st, st->parser, pkt);
+                    if (den && num) {
+                        pkt->duration = av_rescale_rnd(1,
+                                           num * (int64_t) st->time_base.den,
+                                           den * (int64_t) st->time_base.num,
+                                           AV_ROUND_DOWN);
+                    }
+                }
+                duration = pkt->pts + pkt->duration;
+                found_duration = 1;
+                if (st->start_time != AV_NOPTS_VALUE)
+                    duration -= st->start_time;
+                else
+                    duration -= st->first_dts;
+                if (duration > 0) {
+                    if (st->duration == AV_NOPTS_VALUE || last_duration <= 0 ||
+                        (st->duration < duration && last_duration != AV_NOPTS_VALUE &&
+                        FFABS(duration - last_duration) < 60LL * st->time_base.den / st->time_base.num)) {
+                        st->duration = duration;
+
+                        if (st->internal->info)
+                            st->internal->info->last_duration = duration;
+                    }
+                }
+            }
+            av_packet_unref(pkt);
+        }
+
+        /* check if all audio/video streams have valid duration */
+        if (!is_end) {
+            is_end = 1;
+            for (i = 0; i < ic->nb_streams; i++) {
+                st = ic->streams[i];
+                switch (st->codecpar->codec_type) {
+                    case AVMEDIA_TYPE_VIDEO:
+                    case AVMEDIA_TYPE_AUDIO:
+                        if (st->duration == AV_NOPTS_VALUE)
+                            is_end = 0;
+                }
+            }
+        }
+    } while (!is_end &&
+             offset &&
+             ++retry <= DURATION_MAX_RETRY);
+
+    av_opt_set(ic, "skip_changes", "0", AV_OPT_SEARCH_CHILDREN);
+
+    /* warn about audio/video streams which duration could not be estimated */
+    for (i = 0; i < ic->nb_streams; i++) {
+        st = ic->streams[i];
+        if (st->duration == AV_NOPTS_VALUE) {
+            switch (st->codecpar->codec_type) {
+            case AVMEDIA_TYPE_VIDEO:
+            case AVMEDIA_TYPE_AUDIO:
+                if (st->start_time != AV_NOPTS_VALUE || st->first_dts  != AV_NOPTS_VALUE) {
+                    av_log(ic, AV_LOG_WARNING, "stream %d : no PTS found at end of file, duration not set\n", i);
+                } else
+                    av_log(ic, AV_LOG_WARNING, "stream %d : no TS found at start of file, duration not set\n", i);
+            }
+        }
+    }
+
+    /*If not find pts at end of the file, We will look for the last pts from start to end*/
+    if (!found_duration) {
+        int found_pes_header = 0;
+        limit_position = 0;
+        max_position = filesize;
+        offset = filesize;
+        /*Look for the last pes header*/
+        do {
+            if (!found_pes_header) {
+                max_position = offset;
+                av_log(ic, AV_LOG_ERROR, "not found_pes_header\n");
+            } else {
+                limit_position = offset;
+                av_log(ic, AV_LOG_ERROR, "found_pes_header\n");
+            }
+            offset = limit_position + (max_position - limit_position) / 2;
+            av_log(ic, AV_LOG_ERROR, "offset:%lld limit:%lld max:%lld\n", offset, limit_position, max_position);
+
+            if (FFABS(limit_position - max_position) < 188)
+                break;
+
+            avio_seek(ic->pb, offset, SEEK_SET);
+            ret = ff_read_packet(ic, pkt);
+            if (ret < 0) {
+                found_pes_header = 0;
+            } else {
+                found_pes_header = 1;
+            }
+        } while (offset && (offset < filesize));
+
+        /*Look for the last pts beside the last pes header*/
+        offset = offset - (DURATION_MAX_READ_SIZE);
+        if (offset < 0)
+            offset = 0;
+
+        avio_seek(ic->pb, offset, SEEK_SET);
+        read_size = 0;
+        for (;;) {
+
+            if (read_size >= DURATION_MAX_READ_SIZE)
+                break;
+            do {
+                ret = ff_read_packet(ic, pkt);
+            } while (ret == AVERROR(EAGAIN));
+            if (ret != 0)
+                break;
+            read_size += pkt->size;
+            if (pkt->stream_index < 0 || pkt->stream_index >= ic->nb_streams) {
+                av_log(ic, AV_LOG_ERROR, "Invalid stream index %d, nb_streams=%d\n",
+                    pkt->stream_index, ic->nb_streams);
+                av_packet_unref(pkt);
+                continue;
+            }
+            st         = ic->streams[pkt->stream_index];
+            int64_t last_duration = st->internal->info ? st->internal->info->last_duration : AV_NOPTS_VALUE;
+
+            if (!strcmp(ic->iformat->name, "mpegts") &&
+                (st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) &&
+                (pkt->pts != AV_NOPTS_VALUE ||
+                pkt->dts != AV_NOPTS_VALUE)) {
+                ff_reduce_index(ic, st->index);
+                av_add_index_entry(st, pkt->pos, ((pkt->pts == AV_NOPTS_VALUE) ? pkt->dts : pkt->pts),
+                                   0, 0, AVINDEX_KEYFRAME);
+            }
+            if (pkt->pts != AV_NOPTS_VALUE &&
+                (st->start_time != AV_NOPTS_VALUE ||
+                st->first_dts  != AV_NOPTS_VALUE)) {
+                if (pkt->duration == 0) {
+                    ff_compute_frame_duration(ic, &num, &den, st, st->parser, pkt);
+                    if (den && num) {
+                        pkt->duration = av_rescale_rnd(1,
+                            num * (int64_t) st->time_base.den,
+                            den * (int64_t) st->time_base.num,
+                            AV_ROUND_DOWN);
+                    }
+                }
+                duration = pkt->pts + pkt->duration;
+                if (st->start_time != AV_NOPTS_VALUE)
+                    duration -= st->start_time;
+                else
+                    duration -= st->first_dts;
+                if (duration > 0) {
+
+                    if (st->duration == AV_NOPTS_VALUE || last_duration <= 0 ||
+                        (st->duration < duration && last_duration != AV_NOPTS_VALUE &&
+                        FFABS(duration - last_duration) < 60LL * st->time_base.den / st->time_base.num))
+                        st->duration = duration;
+
+                    if (st->internal->info)
+                        st->internal->info->last_duration = duration;
+                }
+                av_packet_unref(pkt);
+                break;
+            }
+            av_packet_unref(pkt);
+        }
+    }
+
+
+skip_duration_calc:
+    fill_all_stream_timings(ic);
+
+    avio_seek(ic->pb, old_offset, SEEK_SET);
+    for (i = 0; i < ic->nb_streams; i++) {
+        int j;
+
+        st              = ic->streams[i];
+        st->cur_dts     = st->first_dts;
+        st->last_IP_pts = AV_NOPTS_VALUE;
+        st->internal->last_dts_for_order_check = AV_NOPTS_VALUE;
+        for (j = 0; j < MAX_REORDER_DELAY + 1; j++)
+            st->internal->pts_buffer[j] = AV_NOPTS_VALUE;
+    }
+}
+#endif
+
 /* 1:1 map to AVDurationEstimationMethod */
 static const char *const duration_name[] = {
     [AVFMT_DURATION_FROM_PTS]     = "pts",
@@ -3346,12 +3609,30 @@ static void estimate_timings(AVFormatContext *ic, int64_t old_offset)
         file_size = avio_size(ic->pb);
         file_size = FFMAX(0, file_size);
     }
+
+#ifdef AMFFMPEG
+    int is_VBR_wma = 0;
+    if (!strcmp(ic->iformat->name, "asf") && ic->nb_streams == 1) {
+        if (ic->streams[0]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
+            AVDictionaryEntry *vbrEntry = av_dict_get(ic->metadata, "IsVBR", NULL, 0);
+            if (vbrEntry != NULL && vbrEntry->value != NULL) {
+                is_VBR_wma = atoi(vbrEntry->value);
+            }
+        }
+    }
+#endif
     if ((!strcmp(ic->iformat->name, "mpeg") ||
          !strcmp(ic->iformat->name, "mpegts")) &&
         file_size && (ic->pb->seekable & AVIO_SEEKABLE_NORMAL)) {
         /* get accurate estimate from the PTSes */
         estimate_timings_from_pts(ic, old_offset);
         ic->duration_estimation_method = AVFMT_DURATION_FROM_PTS;
+#ifdef AMFFMPEG
+    } else if (is_VBR_wma && file_size && (ic->pb->seekable & AVIO_SEEKABLE_NORMAL)) {
+        /* get accurate estimate from the PTSes for WMA */
+        estimate_timings_from_pts_for_wma(ic, old_offset);
+        ic->duration_estimation_method = AVFMT_DURATION_FROM_PTS;
+#endif
     } else if (has_duration(ic)) {
         /* at least one component has timings - we use them for all
          * the components */
