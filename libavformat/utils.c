@@ -2882,6 +2882,22 @@ static void update_stream_timings(AVFormatContext *ic)
                     end_time = FFMAX(end_time, end_time1);
             }
             for (p = NULL; (p = av_find_program_from_stream(ic, p, i)); ) {
+#ifdef AMFFMPEG
+                if ((p->start_time != AV_NOPTS_VALUE)
+                    && (p->end_time != AV_NOPTS_VALUE)
+                    && (start_time1 != AV_NOPTS_VALUE)
+                    && (end_time1 != AV_NOPTS_VALUE)
+                    && llabs((end_time1 - start_time1) - (p->end_time - p->start_time)) <= AV_TIME_BASE) {
+                        av_log(ic, AV_LOG_VERBOSE, "%s,%d duration too close not cover\n", __FUNCTION__, __LINE__);
+                        continue;
+                    }
+                if ((p->start_time != AV_NOPTS_VALUE)
+                    && (p->end_time != AV_NOPTS_VALUE)
+                    && end_time1 == AV_NOPTS_VALUE) {
+                        av_log(ic, AV_LOG_VERBOSE, "%s,%d end_time is NOPTS not cover\n", __FUNCTION__, __LINE__);
+                        continue;
+                }
+#endif
                 if (p->start_time == AV_NOPTS_VALUE || p->start_time > start_time1)
                     p->start_time = start_time1;
                 if (p->end_time < end_time1)
