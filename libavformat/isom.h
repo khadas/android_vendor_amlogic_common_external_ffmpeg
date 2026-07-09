@@ -317,6 +317,7 @@ typedef struct MOVContext {
     int have_ctts;
     int metadata_type;
     int metadata_specific_parameters;
+    int actual_keyframe_count;
 #endif
     int keyframe_count;
 } MOVContext;

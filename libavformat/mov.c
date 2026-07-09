@@ -4617,6 +4617,10 @@ static void mov_build_index(MOVContext *mov, AVStream *st)
                      keyframe = 1;
                 if (keyframe)
                     distance = 0;
+#ifdef AMFFMPEG
+                if (keyframe && st->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
+                    mov->actual_keyframe_count++;
+#endif
                 sample_size = sc->stsz_sample_size > 0 ? sc->stsz_sample_size : sc->sample_sizes[current_sample];
                 if (sc->pseudo_stream_id == -1 ||
                    sc->stsc_data[stsc_index].id - 1 == sc->pseudo_stream_id) {
@@ -4775,6 +4779,14 @@ static void mov_build_index(MOVContext *mov, AVStream *st)
             }
         }
     }
+
+#ifdef AMFFMPEG
+        if (mov->keyframe_count == 1 && (mov->fc->duration / 1000000 / mov->actual_keyframe_count) <= 5) {
+            mov->can_seek = 1;
+            mov->keyframe_count = mov->actual_keyframe_count;
+            av_log(mov, AV_LOG_ERROR,"[%s,%d] packet actual_keyframe_count %d can support seek",__FUNCTION__,__LINE__, mov->actual_keyframe_count);
+        }
+#endif
 
     if (!mov->ignore_editlist && mov->advanced_editlist) {
         // Fix index according to edit lists.
@@ -8869,6 +8881,7 @@ static int mov_read_header(AVFormatContext *s)
     mov->trak_index = -1;
 #ifdef AMFFMPEG
     mov->have_ctts = 0;
+    mov->actual_keyframe_count = 0;
 #endif
     /* .mov and .mp4 aren't streamable anyway (only progressive download if moov is before mdat) */
     if (pb->seekable & AVIO_SEEKABLE_NORMAL)
