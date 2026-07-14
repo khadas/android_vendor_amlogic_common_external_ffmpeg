@@ -346,6 +346,9 @@ static void clear_program(struct Program *p)
     p->nb_pids = 0;
     p->nb_streams = 0;
     p->pmt_found = 0;
+#ifdef AMFFMPEG
+    p->unsupport_ca = 0;
+#endif
 }
 
 static void clear_programs(MpegTSContext *ts)
@@ -2839,9 +2842,10 @@ static void pmt_cb(MpegTSFilter *filter, const uint8_t *section, int section_len
                 memcpy(ts->private_data, p, len);
             }
 
-            for (int i=0;i<ts->nb_prg;i++) {
+            for (int i=0; i < ts->nb_prg; i++) {
                 if (h->id == ts->prg[i].id && ts->ca_system_id == 0x4749) {
                     ts->prg[i].unsupport_ca = 1;
+                    av_log(ts, AV_LOG_ERROR,"[%s,%d] prg [%i] ca_system_id 0x%x",__FUNCTION__,__LINE__, i, ts->ca_system_id);
                 }
            }
 
@@ -3650,7 +3654,7 @@ static void finished_reading_packet(AVFormatContext *s, int raw_packet_size)
 #ifdef AMFFMPEG
 static int is_all_encryption(MpegTSContext *ts)
 {
-    for (int i=0;i<ts->nb_prg;i++) {
+    for (int i = 0; i < ts->nb_prg; i++) {
           if (!ts->prg[i].unsupport_ca)
               return 0;
 
@@ -3729,6 +3733,7 @@ static int handle_packets(MpegTSContext *ts, int64_t nb_packets)
 
 #ifdef AMFFMPEG
         if (ts->unsupport_ca && s->duration == INT64_MIN && ts->private_data == NULL && ts->ca_descriptor_size != 0 && is_all_encryption(ts)) {
+            av_log(ts, AV_LOG_ERROR,"[%s,%d] has ca encryption do not support play",__FUNCTION__,__LINE__);
             break;
         }
 #endif
