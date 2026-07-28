@@ -897,6 +897,10 @@ static int avi_read_header(AVFormatContext *s)
                     }
                     if ((st->codecpar->codec_id == AV_CODEC_ID_AAC  ||
                          st->codecpar->codec_id == AV_CODEC_ID_FLAC ||
+#ifdef AMFFMPEG
+                         st->codecpar->codec_id == AV_CODEC_ID_AC3  ||
+                         st->codecpar->codec_id == AV_CODEC_ID_EAC3 ||
+#endif
                          st->codecpar->codec_id == AV_CODEC_ID_MP2 ) && ast->dshow_block_align <= 4 && ast->dshow_block_align) {
                         av_log(s, AV_LOG_DEBUG, "overriding invalid dshow_block_align of %d\n", ast->dshow_block_align);
                         ast->dshow_block_align = 0;
